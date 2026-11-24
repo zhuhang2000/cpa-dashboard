@@ -80,23 +80,28 @@ nano .env
 
 **关键必填项**：
 
-| 配置项                   | 默认值 / 示例                                        | 说明                                                                             |
-| :----------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------- |
-| `PUBLIC_API_BASE`      | `https://api.example.com`                          | 用户调用的 CPA 接口公网地址（控制台接入示例中展示）                              |
-| `CPA_BASE_URL`         | `http://127.0.0.1:8317`                            | 本机 CPA 服务地址                                                                |
-| `CPA_MANAGEMENT_KEY`   | *(空)*                                             | CPA 管理密钥**明文**（初始化 CPAMP 时的 Management Key）                   |
-| `CPAMP_USAGE_DB`       | `/opt/services/cpa-manager-plus/data/usage.sqlite` | CPAMP 用量数据库路径                                                             |
-| `CPAMP_PRICE_DISCOUNT` | `1.0`                                              | 官方价折扣初始值（8 折填 `0.8`，`1` 为不打折），之后可在后台「系统设置」修改 |
+| 配置项                       | 默认值 / 示例                                        | 说明                                                                             |
+| :--------------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------- |
+| `PUBLIC_API_BASE`            | `https://api.example.com`                          | 用户调用的 CPA 接口公网地址（控制台接入示例中展示）                              |
+| `NODE1_CPA_BASE_URL`         | `http://127.0.0.1:8317`                            | 1 号节点的 CPA 服务地址                                                          |
+| `NODE1_CPA_MANAGEMENT_KEY`   | *(空)*                                             | 1 号节点的 CPA 管理密钥**明文**（初始化 CPAMP 时的 Management Key）              |
+| `NODE1_CPAMP_USAGE_DB`       | `/opt/services/cpa-manager-plus/data/usage.sqlite` | 1 号节点的 CPAMP 用量数据库路径                                                  |
+| `CPAMP_PRICE_DISCOUNT`       | `1.0`                                              | 官方价折扣初始值（8 折填 `0.8`，`1` 为不打折），之后可在后台「系统设置」修改     |
 
-**多 CPA 节点（可选）**：上面的 `CPA_BASE_URL` / `CPA_MANAGEMENT_KEY` / `CPAMP_USAGE_DB` 是 1 号节点，其余节点从 2 开始编号追加：
+**多 CPA 节点（可选）**：所有节点采用相同的 `NODE<N>_*` 变量结构，增加节点时按编号继续追加即可：
 
 ```bash
 NODE2_CPA_BASE_URL=http://10.0.0.2:8317
 NODE2_CPA_MANAGEMENT_KEY=节点 2 的管理密钥明文
 NODE2_CPAMP_USAGE_DB=/opt/services/cpamp-node2/data/usage.sqlite
+# 可选：写入该节点 CPAMP 的 API Key 别名
+NODE2_CPAMP_BASE_URL=http://127.0.0.1:18318
+NODE2_CPAMP_ADMIN_KEY=节点 2 的 CPAMP --admin-key
 ```
 
-Portal 会把有效密钥同步到每个节点，逐个读取各节点的用量库并统一扣费，后台「节点分流」页面按节点显示同步状态。每个节点都要有一个专属的 CPAMP 实例（`--cpa-endpoint` 指向该节点），节点上不要再运行其他 CPAMP，否则用量会被分走而漏扣费。
+Portal 会把有效密钥同步到每个节点，逐个读取各节点的用量库并统一扣费，后台「节点分流」页面按节点显示同步状态；官方模型价格取自第一个节点（`NODE1`）的 CPAMP 库。每个节点都要有一个专属的 CPAMP 实例（`--cpa-endpoint` 指向该节点），节点上不要再运行其他 CPAMP，否则用量会被分走而漏扣费。
+
+**CPAMP 密钥别名（可选）**：CPAMP 用量库只存密钥的 SHA-256，监控页靠浏览器缓存的 CPA 配置反查明文，新建或已删除的密钥会显示成 `sha256:xxxx`。为对应节点填写 `NODE<N>_CPAMP_BASE_URL` / `NODE<N>_CPAMP_ADMIN_KEY`（CPAMP 的 `--admin-key`）后，Portal 每轮同步会把所有密钥（含已删除）以「用户名 / 密钥名」写入该节点 CPAMP 的 API Key 别名，重名时追加 `#密钥ID`；CPAMP 里其他密钥的别名保持不变。
 
 **节点分流（可选）**：用户请求由 nginx + Lua（`deploy/cpa-router/`）按 API Key 粘性分配到各节点。在 `.env` 填写 `ROUTER_CONTROL_URL`（nginx 只监听本机的控制接口）和 `ROUTER_CONTROL_TOKEN` 后，就可以在后台「节点分流」页面开关分流、选择参与分流的节点并调整容量比例，保存后几秒内生效，不需要 reload nginx。
 
@@ -169,5 +174,5 @@ cd frontend && npm run lint
 ## 关键注意事项
 
 1. **单进程运行**：内置定时后台任务与 CPA 同步调度器，请保持单进程运行（不要增加 Uvicorn `--workers`）。
-2. **CPA 密钥明文**：`CPA_MANAGEMENT_KEY` 必须填明文，认证错误会导致 CPA 安全机制封禁 IP。
+2. **CPA 密钥明文**：`NODE<N>_CPA_MANAGEMENT_KEY` 必须填明文，认证错误会导致 CPA 安全机制封禁 IP。
 3. **数据备份**：仅需定期备份数据库 `backend/data/portal.sqlite` 及配置文件 `backend/core/.env`。
