@@ -154,7 +154,7 @@ def resolve_secret_key():
             with open(portal_env, "r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
-                    if line.startswith("CPA_MANAGEMENT_KEY="):
+                    if line.startswith("NODE1_CPA_MANAGEMENT_KEY="):
                         key = line.split("=", 1)[1].strip().strip("'\"")
                         if key:
                             return key
