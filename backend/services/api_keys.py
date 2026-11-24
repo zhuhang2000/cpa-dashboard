@@ -178,6 +178,27 @@ def desired_and_managed(conn, cfg):
     return desired, managed
 
 
+def alias_owners(conn):
+    # 查询所有密钥及其所属用户名（按「未删除优先、创建时间从早到晚」排序）
+    return conn.execute(
+        "SELECT k.id, k.key_hash, k.name, u.username FROM api_keys k "
+        "JOIN users u ON u.id = k.user_id ORDER BY (k.status = ?), k.id ASC",
+        (KeyStatus.DELETED,),
+    ).fetchall()
+
+
+def assign_aliases(owners, taken=()):
+    # 按「用户名 / 密钥名」生成唯一别名，遇到重名（含外部已有别名）时追加 #密钥ID
+    used = {alias.strip().lower() for alias in taken if alias.strip()}
+    aliases = {}
+    for row in owners:
+        base = "%s / %s" % (row["username"], " ".join(row["name"].split()))
+        alias = "%s #%d" % (base, row["id"]) if base.lower() in used else base
+        used.add(alias.lower())
+        aliases[row["key_hash"]] = alias
+    return aliases
+
+
 def billing_owners(conn):
     return {
         row["key_hash"]: (row["id"], row["user_id"], row["created_at"])

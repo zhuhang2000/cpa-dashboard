@@ -1,12 +1,14 @@
-"""Read-only access to CPA Manager Plus' SQLite database.
+"""Access to CPA Manager Plus: read-only SQLite usage ingestion and optional alias sync.
 
 External schema differences are handled here. Results contain plain data so
 this adapter does not depend on portal services or their pricing classes.
 """
 
+import json
 import os
 import pathlib
 import sqlite3
+import urllib.request
 
 EVENT_COLUMNS = [
     "id",
@@ -149,3 +151,40 @@ def _price(prompt, completion, cache, cache_read, cache_creation, cr_set, cc_set
         "cache_read": float(read_price),
         "cache_write": float(write_price),
     }
+
+
+class CPAMPClient:
+    """Minimal client for CPAMP's /v0/management/api-key-aliases endpoint."""
+
+    def __init__(self, base_url, admin_key, timeout=8):
+        self.base = (base_url or "").strip().rstrip("/").removesuffix("/v0/management")
+        self.key = (admin_key or "").strip()
+        self.timeout = timeout
+        # Never route local CPAMP traffic through an http_proxy from the environment.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    @property
+    def configured(self):
+        return bool(self.base and self.key)
+
+    def _request(self, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(self.base + "/v0/management" + path, data=data, method=method)
+        req.add_header("Authorization", "Bearer " + self.key)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        with self._opener.open(req, timeout=self.timeout) as resp:
+            raw = resp.read()
+        return json.loads(raw) if raw else {}
+
+    def list_api_key_aliases(self):
+        data = self._request("GET", "/api-key-aliases")
+        return {
+            item["apiKeyHash"].lower(): item.get("alias", "")
+            for item in data.get("items") or []
+            if item.get("apiKeyHash")
+        }
+
+    def save_api_key_aliases(self, aliases):
+        items = [{"apiKeyHash": k, "alias": v} for k, v in aliases.items()]
+        self._request("PUT", "/api-key-aliases", {"items": items})
