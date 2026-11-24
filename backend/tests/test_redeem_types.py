@@ -18,8 +18,8 @@ from services import accounts, billing
 def redeem_portal(tmp_path):
     cfg = load_config(Path(__file__).resolve().parents[1] / "core" / ".env.example")
     cfg.update(data_dir=str(tmp_path / "data"), frontend_dir=str(tmp_path / "frontend"))
-    cfg["cpamp"]["usage_db"] = ""
-    cfg["cpa"]["management_key"] = ""
+    cfg["nodes"][0]["usage_db"] = ""
+    cfg["nodes"][0]["cpa_management_key"] = ""
     runtime = Runtime(cfg)
     conn = runtime.db()
     try:

@@ -1,5 +1,6 @@
-"""Schedule usage ingestion, reconcile portal keys with every CLIProxyAPI node and
-keep nginx's node routing in line with the saved settings.
+"""Schedule usage ingestion, reconcile portal keys with every CLIProxyAPI node,
+label them in each node's CPAMP and keep nginx's node routing in line with the
+saved settings.
 
 The worker owns runtime state, retries and external-call orchestration. Portal
 database operations belong to services; CPAMP reads belong to its adapter.
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from core.db import now_ms
 from integrations import cpamp
 from integrations.cpa import CPAClient, CPAError
+from integrations.cpamp import CPAMPClient
 from integrations.router import RouterError
 from services import api_keys, pricing, routing, usage
 
@@ -24,11 +26,12 @@ BULK_SYNC_THRESHOLD = 3
 
 @dataclass
 class Node:
-    """One CPA instance and the CPAMP database that records its usage."""
+    """One CPA instance and the CPAMP instance that records its usage."""
 
     id: str
     cpa: CPAClient
     usage_db: str
+    cpamp: CPAMPClient
 
 
 def _initial_state():
@@ -92,6 +95,10 @@ class SyncWorker:
                 log.exception("key sync failed")
                 for node_state in self.state.values():
                     node_state["cpa"].update(ok=False, error=str(exc))
+            try:
+                self.sync_aliases()
+            except Exception as exc:
+                log.warning("CPAMP alias sync failed: %s", exc)
             try:
                 self.sync_routing()
             except Exception as exc:
@@ -274,6 +281,31 @@ class SyncWorker:
             state["added"] += len(to_add)
             state["removed"] += len(to_remove)
             log.info("%s CPA api-keys synced: +%d -%d", node.id, len(to_add), len(to_remove))
+
+    def sync_aliases(self):
+        """Sync "user / key name" aliases into each configured CPAMP node."""
+        nodes = [node for node in self.runtime.nodes if node.cpamp.configured]
+        if not nodes:
+            return
+        conn = self.runtime.db()
+        try:
+            owners = api_keys.alias_owners(conn)
+        finally:
+            conn.close()
+        if not owners:
+            return
+        portal_hashes = {row["key_hash"] for row in owners}
+        for node in nodes:
+            try:
+                current = node.cpamp.list_api_key_aliases()
+                taken = [alias for h, alias in current.items() if h not in portal_hashes]
+                wanted = api_keys.assign_aliases(owners, taken)
+                changed = {h: alias for h, alias in wanted.items() if current.get(h) != alias}
+                if changed:
+                    node.cpamp.save_api_key_aliases(changed)
+                    log.info("%s CPAMP api-key-aliases synced: %d updated", node.id, len(changed))
+            except Exception as exc:
+                log.warning("%s CPAMP alias sync failed: %s", node.id, exc)
 
     def reset_backoff(self):
         self._cpa_backoff_until.clear()

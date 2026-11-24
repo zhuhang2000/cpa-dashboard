@@ -26,36 +26,31 @@ def initialize_config(path: Path = CONFIG_PATH) -> bool:
     return True
 
 
-def _extra_nodes(env: dict[str, str], resolve) -> list[dict]:
-    """Nodes after the first, declared as NODE<N>_CPA_BASE_URL / _CPA_MANAGEMENT_KEY / _CPAMP_USAGE_DB.
-
-    CPA_BASE_URL, CPA_MANAGEMENT_KEY and CPAMP_USAGE_DB describe node 1, so numbering starts at 2.
-    """
+def _load_nodes(env: dict[str, str], resolve) -> list[dict]:
+    """Load NODE<N>_* entries in ascending numeric order."""
     numbers = sorted(
-        int(match.group(1))
-        for name in env
-        if (match := re.fullmatch(r"NODE([1-9][0-9]*)_CPA_BASE_URL", name))
+        {
+            int(match.group(1))
+            for name in env
+            if (match := re.fullmatch(r"NODE([1-9][0-9]*)_(?:CPA|CPAMP)_.*", name))
+        }
     )
-    nodes = []
-    for number in numbers:
-        prefix = "NODE%d_" % number
-        if number == 1:
-            raise ValueError("1 号节点使用 CPA_BASE_URL 等配置，额外节点从 NODE2 开始编号")
-        missing = [
-            prefix + suffix
-            for suffix in ("CPA_BASE_URL", "CPA_MANAGEMENT_KEY", "CPAMP_USAGE_DB")
-            if not env.get(prefix + suffix)
-        ]
-        if missing:
-            raise ValueError("节点 %d 缺少配置: %s" % (number, ", ".join(missing)))
-        nodes.append(
-            {
-                "id": "node%d" % number,
-                "cpa_base_url": env[prefix + "CPA_BASE_URL"],
-                "management_key": env[prefix + "CPA_MANAGEMENT_KEY"],
-                "usage_db": resolve(env[prefix + "CPAMP_USAGE_DB"]),
-            }
-        )
+    if not numbers:
+        raise ValueError("至少需要配置一个节点（如 NODE1_CPA_BASE_URL / NODE1_CPAMP_USAGE_DB）")
+    nodes = [
+        {
+            "id": "node%d" % number,
+            "cpa_base_url": env.get("NODE%d_CPA_BASE_URL" % number, ""),
+            "cpa_management_key": env.get("NODE%d_CPA_MANAGEMENT_KEY" % number, ""),
+            "usage_db": resolve(env.get("NODE%d_CPAMP_USAGE_DB" % number, "")),
+            "cpamp_base_url": env.get("NODE%d_CPAMP_BASE_URL" % number, ""),
+            "cpamp_admin_key": env.get("NODE%d_CPAMP_ADMIN_KEY" % number, ""),
+        }
+        for number in numbers
+    ]
+    usage_dbs = [node["usage_db"] for node in nodes if node["usage_db"]]
+    if len(set(usage_dbs)) != len(usage_dbs):
+        raise ValueError("每个 CPA 节点必须使用各自的 CPAMP 用量库")
     return nodes
 
 
@@ -78,10 +73,7 @@ def load_config(config_path: Path | None = None) -> dict:
     epay_enabled = env["EPAY_ENABLED"].lower() == "true" and all(
         env[name] for name in ("EPAY_GATEWAY", "EPAY_PID", "EPAY_KEY")
     )
-    extra_nodes = _extra_nodes(env, resolve)
-    usage_dbs = [resolve(env["CPAMP_USAGE_DB"])] + [node["usage_db"] for node in extra_nodes]
-    if len(set(usage_dbs)) != len(usage_dbs):
-        raise ValueError("每个 CPA 节点必须使用各自的 CPAMP 用量库")
+    nodes = _load_nodes(env, resolve)
 
     return {
         "listen": env["LISTEN"],
@@ -100,17 +92,14 @@ def load_config(config_path: Path | None = None) -> dict:
         "min_balance_to_call": float(env["MIN_BALANCE_TO_CALL"]),
         "key_prefix": env["KEY_PREFIX"],
         "cpa": {
-            "base_url": env["CPA_BASE_URL"],
-            "management_key": env["CPA_MANAGEMENT_KEY"],
             "sync_keys": env["CPA_SYNC_KEYS"].lower() == "true",
             "timeout_seconds": float(env["CPA_TIMEOUT_SECONDS"]),
         },
         "cpamp": {
-            "usage_db": resolve(env["CPAMP_USAGE_DB"]),
             "sync_interval_seconds": interval,
             "batch_size": batch_size,
         },
-        "extra_nodes": extra_nodes,
+        "nodes": nodes,
         # Optional, so an .env written before node routing existed still loads.
         "router": {
             "control_url": env.get("ROUTER_CONTROL_URL", ""),

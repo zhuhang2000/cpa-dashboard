@@ -15,9 +15,15 @@ def runtime(tmp_path):
     cfg = copy.deepcopy(load_config())
     cfg["data_dir"] = str(tmp_path / "data")
     cfg["frontend_dir"] = str(tmp_path / "frontend")
-    cfg["cpamp"]["usage_db"] = str(tmp_path / "missing-cpamp.sqlite")
-    cfg["cpa"]["management_key"] = ""
-    cfg["extra_nodes"] = []
+    cfg["nodes"] = [
+        {
+            **cfg["nodes"][0],
+            "cpa_management_key": "",
+            "usage_db": str(tmp_path / "missing-cpamp.sqlite"),
+            "cpamp_base_url": "",
+            "cpamp_admin_key": "",
+        }
+    ]
     cfg["router"] = {"control_url": "", "control_token": ""}
     return Runtime(cfg)
 

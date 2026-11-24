@@ -18,7 +18,7 @@ from services import accounts, api_keys, billing
 def key_portal(tmp_path):
     cfg = load_config(Path(__file__).resolve().parents[1] / "core" / ".env.example")
     cfg.update(data_dir=str(tmp_path / "data"), frontend_dir=str(tmp_path / "frontend"))
-    cfg["cpamp"]["usage_db"] = ""
+    cfg["nodes"][0]["usage_db"] = ""
     runtime = Runtime(cfg)
     conn = runtime.db()
     try:

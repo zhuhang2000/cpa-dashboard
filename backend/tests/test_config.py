@@ -22,13 +22,13 @@ ALLOW_REGISTER=true
 MAX_KEYS_PER_USER=10
 MIN_BALANCE_TO_CALL=0
 KEY_PREFIX=sk-
-CPA_BASE_URL=http://127.0.0.1:8317
-CPA_MANAGEMENT_KEY=
 CPA_SYNC_KEYS=true
 CPA_TIMEOUT_SECONDS=8
-CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite
 CPAMP_SYNC_INTERVAL_SECONDS=15
 CPAMP_BATCH_SIZE=1000
+NODE1_CPA_BASE_URL=http://127.0.0.1:8317
+NODE1_CPA_MANAGEMENT_KEY=
+NODE1_CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite
 USE_CPAMP_PRICES=true
 CPAMP_PRICE_DISCOUNT=1.0
 DEFAULT_INPUT_PRICE=0
@@ -80,15 +80,15 @@ def test_relative_paths_are_based_on_env_directory(config_path):
     text = SAMPLE_ENV.replace("DATA_DIR=../data", "DATA_DIR=./custom_state")
     text = text.replace("FRONTEND_DIR=../../frontend/dist", "FRONTEND_DIR=../custom_web/dist")
     text = text.replace(
-        "CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite",
-        "CPAMP_USAGE_DB=./ext/usage.sqlite",
+        "NODE1_CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite",
+        "NODE1_CPAMP_USAGE_DB=./ext/usage.sqlite",
     )
     config_path.write_text(text)
 
     cfg = config.load_config(config_path)
     assert Path(cfg["data_dir"]) == config_path.parent / "custom_state"
     assert Path(cfg["frontend_dir"]) == config_path.parents[1] / "custom_web" / "dist"
-    assert Path(cfg["cpamp"]["usage_db"]) == config_path.parent / "ext" / "usage.sqlite"
+    assert Path(cfg["nodes"][0]["usage_db"]) == config_path.parent / "ext" / "usage.sqlite"
 
 
 def test_sync_settings_below_their_lower_bounds_are_refused(config_path):
@@ -131,6 +131,8 @@ NODE2 = """
 NODE2_CPA_BASE_URL=http://10.0.0.2:8317
 NODE2_CPA_MANAGEMENT_KEY=node2-key
 NODE2_CPAMP_USAGE_DB=./node2/usage.sqlite
+NODE2_CPAMP_BASE_URL=http://127.0.0.1:18318
+NODE2_CPAMP_ADMIN_KEY=node2-admin
 """
 
 
@@ -146,26 +148,31 @@ def test_router_control_settings_are_optional(config_path):
     }
 
 
-def test_extra_nodes_are_numbered_from_two_in_order(config_path):
+def test_nodes_are_loaded_uniformly_in_numeric_order(config_path):
     config_path.write_text(SAMPLE_ENV)
-    assert config.load_config(config_path)["extra_nodes"] == []
+    nodes = config.load_config(config_path)["nodes"]
+    assert [node["id"] for node in nodes] == ["node1"]
+    assert nodes[0]["cpa_base_url"] == "http://127.0.0.1:8317"
+    assert nodes[0]["cpamp_base_url"] == ""
 
     node3 = (
         NODE2.replace("NODE2", "NODE3").replace("10.0.0.2", "10.0.0.3").replace("node2", "node3")
     )
     config_path.write_text(SAMPLE_ENV + node3 + NODE2)
-    nodes = config.load_config(config_path)["extra_nodes"]
-    assert [node["id"] for node in nodes] == ["node2", "node3"]
-    assert nodes[0]["cpa_base_url"] == "http://10.0.0.2:8317"
-    assert nodes[0]["management_key"] == "node2-key"
-    assert Path(nodes[0]["usage_db"]) == config_path.parent / "node2" / "usage.sqlite"
+    nodes = config.load_config(config_path)["nodes"]
+    assert [node["id"] for node in nodes] == ["node1", "node2", "node3"]
+    assert nodes[1]["cpa_base_url"] == "http://10.0.0.2:8317"
+    assert nodes[1]["cpa_management_key"] == "node2-key"
+    assert Path(nodes[1]["usage_db"]) == config_path.parent / "node2" / "usage.sqlite"
+    assert nodes[1]["cpamp_base_url"] == "http://127.0.0.1:18318"
+    assert nodes[1]["cpamp_admin_key"] == "node2-admin"
 
 
-def test_incomplete_misnumbered_or_shared_node_config_is_refused(config_path):
+def test_missing_nodes_or_shared_usage_db_is_refused(config_path):
+    no_nodes = "\n".join(line for line in SAMPLE_ENV.splitlines() if not line.startswith("NODE1_"))
     shared_db = "/opt/services/cpa-manager-plus/data/usage.sqlite"
     for text in (
-        SAMPLE_ENV + NODE2.replace("=node2-key", "="),
-        SAMPLE_ENV + NODE2.replace("NODE2", "NODE1"),
+        no_nodes,
         SAMPLE_ENV + NODE2.replace("./node2/usage.sqlite", shared_db),
     ):
         config_path.write_text(text)

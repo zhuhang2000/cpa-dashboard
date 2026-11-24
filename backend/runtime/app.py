@@ -17,11 +17,12 @@ from api.middleware import HTTPPolicyMiddleware
 from api.router import router
 from api.static import FrontendFiles
 from core.config import load_config
-from core.constants import PRIMARY_NODE, VERSION
+from core.constants import VERSION
 from core.db import connect, init_db
 from core.errors import ApiError
 from core.security import RateLimiter
 from integrations.cpa import CPAClient
+from integrations.cpamp import CPAMPClient
 from integrations.router import RouterClient
 from runtime.sync import Node, SyncWorker
 from services.settings import RuntimeSettings
@@ -38,18 +39,14 @@ class Runtime:
         self.limiter = RateLimiter()
         self.settings = RuntimeSettings(cfg, self.db)
         timeout = cfg["cpa"]["timeout_seconds"]
-        primary = Node(
-            PRIMARY_NODE,
-            CPAClient(cfg["cpa"]["base_url"], cfg["cpa"]["management_key"], timeout=timeout),
-            cfg["cpamp"]["usage_db"],
-        )
-        self.nodes = [primary] + [
+        self.nodes = [
             Node(
                 node["id"],
-                CPAClient(node["cpa_base_url"], node["management_key"], timeout=timeout),
+                CPAClient(node["cpa_base_url"], node["cpa_management_key"], timeout=timeout),
                 node["usage_db"],
+                CPAMPClient(node["cpamp_base_url"], node["cpamp_admin_key"], timeout=timeout),
             )
-            for node in cfg["extra_nodes"]
+            for node in cfg["nodes"]
         ]
         self.router = RouterClient(cfg["router"]["control_url"], cfg["router"]["control_token"])
         self.worker = SyncWorker(self)

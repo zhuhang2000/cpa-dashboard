@@ -49,7 +49,7 @@ def test_cli_commands_keep_paths_and_database_format(tmp_path):
     assert str(config) in run("init-config")
     content = (BACKEND / "core" / ".env.example").read_text()
     config.write_text(
-        content + f"\nDATA_DIR={backend / 'data'}\nSITE_NAME=CLI test site\nCPAMP_USAGE_DB=\n"
+        content + f"\nDATA_DIR={backend / 'data'}\nSITE_NAME=CLI test site\nNODE1_CPAMP_USAGE_DB=\n"
     )
     original = config.read_bytes()
     assert str(config) in run("init-config")

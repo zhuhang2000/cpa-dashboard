@@ -49,6 +49,25 @@ class UnreachableCPA:
         raise CPAError("无法连接 CPA 管理接口: timed out")
 
 
+class FakeCPAMP:
+    configured = True
+
+    def __init__(self, aliases=None, error=None):
+        self.aliases = dict(aliases or {})
+        self.error = error
+        self.saves = []
+
+    def list_api_key_aliases(self):
+        if self.error is not None:
+            raise self.error
+        return dict(self.aliases)
+
+    def save_api_key_aliases(self, aliases):
+        if aliases:
+            self.saves.append(dict(aliases))
+        self.aliases.update(aliases)
+
+
 class SyncTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -57,9 +76,9 @@ class SyncTests(unittest.TestCase):
         self.source_path = os.path.join(self.temp.name, "cpamp.sqlite")
         init_db(self.path)
         self.cfg = copy.deepcopy(load_config())
-        self.cfg["cpamp"]["usage_db"] = self.source_path
+        self.cfg["nodes"][0]["usage_db"] = self.source_path
         self.cfg["cpa"]["sync_keys"] = True
-        self.node = Node("node1", FakeCPA(), self.source_path)
+        self.node = Node("node1", FakeCPA(), self.source_path, cpamp.CPAMPClient("", ""))
         self.runtime = SimpleNamespace(
             cfg=self.cfg,
             db=lambda: connect(self.path),
@@ -246,7 +265,7 @@ class SyncTests(unittest.TestCase):
                 src.commit()
             finally:
                 src.close()
-        node = Node(node_id, cpa or FakeCPA(), path)
+        node = Node(node_id, cpa or FakeCPA(), path, cpamp.CPAMPClient("", ""))
         self.runtime.nodes.append(node)
         return node
 
@@ -311,6 +330,44 @@ class SyncTests(unittest.TestCase):
         worker.reset_backoff()
         worker.reconcile_keys()
         self.assertEqual(down.cpa.calls, 2)
+
+    def add_named_key(self, name, delete=False):
+        conn = connect(self.path)
+        try:
+            key = api_keys.create(conn, self.cfg, self.user_id, {"name": name})
+            if delete:
+                api_keys.soft_delete(conn, key["id"])
+        finally:
+            conn.close()
+        return key
+
+    def test_aliases_label_every_portal_key_and_keep_foreign_aliases(self):
+        newer = self.add_named_key("sync-test")
+        deleted = self.add_named_key("sync-test", delete=True)
+        taken = self.add_named_key("foreign-clash")
+        self.node.cpamp = FakeCPAMP({"external-hash": "sync-user / foreign-clash"})
+        self.worker.sync_aliases()
+        self.worker.sync_aliases()
+        aliases = self.node.cpamp.aliases
+        # The earliest active key keeps the plain label; later duplicates, deleted
+        # namesakes and keys colliding with a foreign alias take the "#id" suffix.
+        self.assertEqual(aliases[self.key_hash], "sync-user / sync-test")
+        self.assertEqual(aliases[newer["key_hash"]], "sync-user / sync-test #%d" % newer["id"])
+        self.assertEqual(aliases[deleted["key_hash"]], "sync-user / sync-test #%d" % deleted["id"])
+        self.assertEqual(aliases[taken["key_hash"]], "sync-user / foreign-clash #%d" % taken["id"])
+        self.assertEqual(aliases["external-hash"], "sync-user / foreign-clash")
+        self.assertEqual(len(self.node.cpamp.saves), 1)
+        self.assertEqual(len(self.node.cpamp.saves[0]), 4)
+
+    def test_alias_sync_skips_unconfigured_and_failing_nodes(self):
+        down = self.add_node("node2")
+        down.cpamp = FakeCPAMP(error=RuntimeError("denied"))
+        node3 = self.add_node("node3")
+        node3.cpamp = FakeCPAMP()
+        worker = self.new_worker()
+        worker.sync_aliases()
+        self.assertEqual(down.cpamp.aliases, {})
+        self.assertEqual(node3.cpamp.aliases, {self.key_hash: "sync-user / sync-test"})
 
     def test_lifecycle_joins_thread_and_can_restart(self):
         started = threading.Event()

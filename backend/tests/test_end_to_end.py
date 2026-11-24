@@ -481,8 +481,10 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
     cfg = deepcopy(load_config())
     cfg["data_dir"] = str(tmp_path / "portal")
     cfg["frontend_dir"] = str(tmp_path)
-    cfg["cpamp"]["usage_db"] = str(tmp_path / "cpamp.sqlite")
-    cfg["extra_nodes"] = []
+    usage_db = str(tmp_path / "cpamp.sqlite")
+    cfg["nodes"] = [
+        {**cfg["nodes"][0], "usage_db": usage_db, "cpamp_base_url": "", "cpamp_admin_key": ""}
+    ]
     cfg["router"] = {"control_url": "", "control_token": ""}
     cfg["payment"]["epay"].update(
         enabled=True,
@@ -491,7 +493,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
         key="test-payment-key",
         site_url="https://portal.example.test",
     )
-    source = sqlite3.connect(cfg["cpamp"]["usage_db"])
+    source = sqlite3.connect(usage_db)
     source.executescript("""
         CREATE TABLE usage_events (
             id INTEGER PRIMARY KEY, event_hash TEXT, timestamp_ms INTEGER, model TEXT,
@@ -512,7 +514,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             conn.close()
 
     def append_usage(secret):
-        source = sqlite3.connect(cfg["cpamp"]["usage_db"])
+        source = sqlite3.connect(usage_db)
         try:
             timestamp = now_ms()
             source.executemany(
