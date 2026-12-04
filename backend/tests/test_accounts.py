@@ -163,10 +163,12 @@ def test_user_list_sorts_by_latest_key_use_and_account_totals(account_db):
     # A deleted key's calls still belong to the account's history.
     api_keys.soft_delete(conn, api_keys.list_for_user(conn, recent["id"])[0]["id"])
 
-    def listed(sort, desc=True):
+    def listed(sort="last_used", desc=True):
         rows = accounts.search(conn, SYSTEM_ADMIN, "", 20, 0, False, sort, desc)[1]
         return [(row["username"], row["last_used_at"]) for row in rows]
 
+    default_rows = accounts.search(conn, SYSTEM_ADMIN, "", 20, 0)[1]
+    assert [(row["username"], row["last_used_at"]) for row in default_rows] == listed("last_used")
     assert listed("last_used") == [
         ("recent", NOW - DAY_MS),
         ("old", NOW - 30 * DAY_MS),
@@ -175,7 +177,7 @@ def test_user_list_sorts_by_latest_key_use_and_account_totals(account_db):
     assert [name for name, _ in listed("last_used", desc=False)] == ["idle", "old", "recent"]
     assert [name for name, _ in listed("balance", desc=False)] == ["old", "idle", "recent"]
     assert [name for name, _ in listed("created")] == ["idle", "old", "recent"]
-    assert listed("unknown") == listed("created")
+    assert listed("unknown") == listed("last_used")
 
 
 def test_tags_make_users_members_or_managers_of_a_group(account_db):

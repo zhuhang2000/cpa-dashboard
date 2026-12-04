@@ -205,7 +205,7 @@ import { toast } from '@/toast'
 // system administrator gets the selection, the inactive tab and the row menu (gifts: UserBalanceModal).
 const q = ref('')
 const archived = ref(false)
-const sort = reactive({ key: 'created', desc: true })
+const sort = reactive({ key: 'last_used', desc: true })
 const users = usePagedList(accountsApi.adminListUsers, () => ({
   q: q.value,
   archived: archived.value ? 1 : '',

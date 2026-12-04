@@ -121,7 +121,7 @@ def admin_list_users(request: Request, staff=Depends(require_staff), conn=Depend
     page, size, offset = pagination(request)
     q = (request.query_params.get("q") or "").strip()
     archived = request.query_params.get("archived") == "1"
-    sort = request.query_params.get("sort") or "created"
+    sort = request.query_params.get("sort") or "last_used"
     desc = request.query_params.get("order") != "asc"
     total, rows = accounts.search(conn, staff, q, size, offset, archived, sort, desc)
     key_counts = api_keys.live_counts(conn, [row["id"] for row in rows])

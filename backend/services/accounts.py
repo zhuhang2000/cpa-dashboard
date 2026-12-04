@@ -222,7 +222,7 @@ def get_managed(conn, operator, user_id):
     return row
 
 
-def search(conn, operator, q, limit, offset, archived=False, sort="created", desc=True):
+def search(conn, operator, q, limit, offset, archived=False, sort="last_used", desc=True):
     """List the accounts operator administers; q matches usernames, emails and aliases."""
     where, args = _managed_scope(operator)
     columns = ["u.username", "u.email", "u.alias"]
@@ -232,7 +232,10 @@ def search(conn, operator, q, limit, offset, archived=False, sort="created", des
     if q:
         where += " AND (%s)" % " OR ".join("%s LIKE ? ESCAPE '\\'" % name for name in columns)
         args += [like_pattern(q)] * len(columns)
-    order = "%s %s, u.id DESC" % (USER_SORTS.get(sort, "u.id"), "DESC" if desc else "ASC")
+    order = "%s %s, u.id DESC" % (
+        USER_SORTS.get(sort, USER_SORTS["last_used"]),
+        "DESC" if desc else "ASC",
+    )
     total = conn.execute("SELECT COUNT(*) FROM users u WHERE " + where, args).fetchone()[0]
     rows = conn.execute(
         "SELECT u.*, (SELECT MAX(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id) "
