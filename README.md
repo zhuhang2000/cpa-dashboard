@@ -82,11 +82,11 @@ nano .env
 
 | 配置项                       | 默认值 / 示例                                        | 说明                                                                             |
 | :--------------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------- |
-| `PUBLIC_API_BASE`            | `https://api.example.com`                          | 用户调用的 CPA 接口公网地址（控制台接入示例中展示）                              |
-| `NODE1_CPA_BASE_URL`         | `http://127.0.0.1:8317`                            | 1 号节点的 CPA 服务地址                                                          |
-| `NODE1_CPA_MANAGEMENT_KEY`   | *(空)*                                             | 1 号节点的 CPA 管理密钥**明文**（初始化 CPAMP 时的 Management Key）              |
-| `NODE1_CPAMP_USAGE_DB`       | `/opt/services/cpa-manager-plus/data/usage.sqlite` | 1 号节点的 CPAMP 用量数据库路径                                                  |
-| `CPAMP_PRICE_DISCOUNT`       | `1.0`                                              | 官方价折扣初始值（8 折填 `0.8`，`1` 为不打折），之后可在后台「系统设置」修改     |
+| `PUBLIC_API_BASE`          | `https://api.example.com`                          | 用户调用的 CPA 接口公网地址（控制台接入示例中展示）                              |
+| `NODE1_CPA_BASE_URL`       | `http://127.0.0.1:8317`                            | 1 号节点的 CPA 服务地址                                                          |
+| `NODE1_CPA_MANAGEMENT_KEY` | *(空)*                                             | 1 号节点的 CPA 管理密钥**明文**（初始化 CPAMP 时的 Management Key）        |
+| `NODE1_CPAMP_USAGE_DB`     | `/opt/services/cpa-manager-plus/data/usage.sqlite` | 1 号节点的 CPAMP 用量数据库路径                                                  |
+| `CPAMP_PRICE_DISCOUNT`     | `1.0`                                              | 官方价折扣初始值（8 折填 `0.8`，`1` 为不打折），之后可在后台「系统设置」修改 |
 
 **多 CPA 节点（可选）**：所有节点采用相同的 `NODE<N>_*` 变量结构，增加节点时按编号继续追加即可：
 
