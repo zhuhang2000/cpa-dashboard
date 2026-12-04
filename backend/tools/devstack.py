@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local development stack: fake CPA + fake CPA Manager Plus + fake EPay gateway.
+"""Local development stack: fake CPA + fake CPA Manager Plus.
 
     python3 tools/devstack.py run          # mock services on 127.0.0.1:18399 + traffic generator
     python3 tools/devstack.py seed-demo    # demo user with 30 days of history (run while `run` is up)
@@ -13,7 +13,6 @@ Never point this at real data.
 
 import argparse
 import hashlib
-import html
 import json
 import os
 import random
@@ -22,7 +21,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -32,8 +30,6 @@ DATA = os.path.join(BACKEND, "data-dev")
 CPAMP_DB = os.path.join(DATA, "cpamp", "usage.sqlite")
 KEYS_FILE = os.path.join(DATA, "mock-cpa-keys.json")
 MANAGEMENT_KEY = "dev-management-key"
-EPAY_PID = "1001"
-EPAY_KEY = "dev-epay-key"
 OWN_KEY = "sk-operator-own-key-not-managed-by-portal"
 
 # model: (prompt, completion, cache_read, cache_creation) USD per 1M tokens, None = unpriced
@@ -182,7 +178,7 @@ def fake_event(conn, api_key, ts_ms, model=None):
     )
 
 
-# -- mock CPA management API + EPay gateway -----------------------------------------------
+# -- mock CPA management API --------------------------------------------------------------
 class KeyStore:
     def __init__(self):
         self.lock = threading.Lock()
@@ -197,15 +193,6 @@ class KeyStore:
         os.makedirs(DATA, exist_ok=True)
         with open(KEYS_FILE, "w") as fh:
             json.dump(self.keys, fh, indent=2)
-
-
-def epay_sign(params, key):
-    items = sorted(
-        (k, str(v))
-        for k, v in params.items()
-        if k not in ("sign", "sign_type") and v is not None and str(v) != ""
-    )
-    return hashlib.md5(("&".join("%s=%s" % kv for kv in items) + key).encode()).hexdigest()
 
 
 def make_handler(store):
@@ -233,13 +220,10 @@ def make_handler(store):
 
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
-            query = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
             if url.path == "/v0/management/api-keys":
                 if self._auth():
                     with store.lock:
                         self._send(200, {"api-keys": list(store.keys)})
-            elif url.path == "/epay/submit.php":
-                self._epay_page(query)
             else:
                 self._send(404, {"error": "not found"})
 
@@ -276,58 +260,6 @@ def make_handler(store):
                 store.save()
             self._send(200, {"status": "ok"})
 
-        def do_POST(self):
-            if self.path == "/epay/pay":
-                form = {k: v[-1] for k, v in urllib.parse.parse_qs(self._body().decode()).items()}
-                self._epay_pay(form)
-            else:
-                self._send(404, {"error": "not found"})
-
-        # Fake EPay: shows a confirm page, then calls notify_url and redirects to return_url.
-        def _epay_page(self, query):
-            ok = query.get("pid") == EPAY_PID and query.get("sign") == epay_sign(query, EPAY_KEY)
-            if not ok:
-                self._send(400, "签名错误".encode(), "text/plain; charset=utf-8")
-                return
-            hidden = "".join(
-                '<input type="hidden" name="%s" value="%s">' % (html.escape(k), html.escape(v))
-                for k, v in query.items()
-            )
-            page = """<!doctype html><meta charset="utf-8"><title>模拟收银台</title>
-<body style="font-family:system-ui;max-width:420px;margin:80px auto;text-align:center">
-<h2>模拟收银台（仅本地开发）</h2><p>%s</p><p style="font-size:32px;font-weight:700">¥%s</p>
-<p>支付方式：%s</p><form method="post" action="/epay/pay">%s
-<button style="padding:10px 28px;font-size:16px">确认支付</button></form></body>""" % (
-                html.escape(query.get("name", "")),
-                html.escape(query.get("money", "")),
-                html.escape(query.get("type", "")),
-                hidden,
-            )
-            self._send(200, page.encode(), "text/html; charset=utf-8")
-
-        def _epay_pay(self, form):
-            params = {
-                "pid": EPAY_PID,
-                "trade_no": "MOCK" + uuid.uuid4().hex[:16],
-                "out_trade_no": form.get("out_trade_no", ""),
-                "type": form.get("type", ""),
-                "name": form.get("name", ""),
-                "money": form.get("money", ""),
-                "trade_status": "TRADE_SUCCESS",
-            }
-            params["sign"] = epay_sign(params, EPAY_KEY)
-            params["sign_type"] = "MD5"
-            query = urllib.parse.urlencode(params)
-            try:
-                with urllib.request.urlopen(form["notify_url"] + "?" + query, timeout=5) as resp:
-                    sys.stderr.write("[mock] notify -> %s\n" % resp.read().decode())
-            except Exception as exc:
-                sys.stderr.write("[mock] notify failed: %s\n" % exc)
-            self.send_response(302)
-            self.send_header("Location", form["return_url"] + "?" + query)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
     return Handler
 
 
@@ -353,10 +285,6 @@ def cmd_run(args):
     print(
         "mock CPA management API : http://127.0.0.1:%d/v0/management (key: %s)"
         % (args.port, MANAGEMENT_KEY)
-    )
-    print(
-        "mock EPay gateway       : http://127.0.0.1:%d/epay (pid %s, key %s)"
-        % (args.port, EPAY_PID, EPAY_KEY)
     )
     print("mock CPAMP usage db     : %s" % CPAMP_DB)
     server.serve_forever()
