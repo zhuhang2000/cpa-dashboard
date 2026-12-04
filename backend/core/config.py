@@ -69,10 +69,6 @@ def load_config(config_path: Path | None = None) -> dict:
         raise ValueError("CPAMP_SYNC_INTERVAL_SECONDS 不能小于 3")
     if batch_size < 100:
         raise ValueError("CPAMP_BATCH_SIZE 不能小于 100")
-    # Online payment needs the gateway, merchant id and key as well as the switch.
-    epay_enabled = env["EPAY_ENABLED"].lower() == "true" and all(
-        env[name] for name in ("EPAY_GATEWAY", "EPAY_PID", "EPAY_KEY")
-    )
     nodes = _load_nodes(env, resolve)
 
     return {
@@ -108,18 +104,5 @@ def load_config(config_path: Path | None = None) -> dict:
         "pricing": {
             "bill_failed_requests": env["BILL_FAILED_REQUESTS"].lower() == "true",
         },
-        "payment": {
-            "presets": [int(x) for x in env["PAYMENT_PRESETS"].split(",") if x.strip()],
-            "min_amount": float(env["PAYMENT_MIN_AMOUNT"]),
-            "max_amount": float(env["PAYMENT_MAX_AMOUNT"]),
-            "credit_ratio": float(env["PAYMENT_CREDIT_RATIO"]),
-            "epay": {
-                "enabled": epay_enabled,
-                "gateway": env["EPAY_GATEWAY"],
-                "pid": env["EPAY_PID"],
-                "key": env["EPAY_KEY"],
-                "channels": [x.strip() for x in env["EPAY_CHANNELS"].split(",") if x.strip()],
-                "site_url": env["EPAY_SITE_URL"],
-            },
-        },
+        "credit_ratio": float(env.get("PAYMENT_CREDIT_RATIO", "1.0")),
     }

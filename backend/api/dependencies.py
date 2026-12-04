@@ -51,10 +51,6 @@ def is_https(request: Request):
     return request.url.scheme == "https"
 
 
-def origin_url(request: Request):
-    return ("https://" if is_https(request) else "http://") + request_host(request)
-
-
 def _session_cookie(request: Request, token, max_age):
     secure_conf = get_runtime(request).cfg["cookie_secure"]
     secure = is_https(request) if secure_conf == "auto" else bool(secure_conf)
@@ -112,8 +108,6 @@ def require_staff(user=Depends(require_user)):
 
 async def check_csrf(request: Request):
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
-        return
-    if request.url.path == "/api/pay/epay/notify":
         return
     if request.headers.get("X-Requested-With") != "portal":
         raise ApiError(403, "非法请求来源")

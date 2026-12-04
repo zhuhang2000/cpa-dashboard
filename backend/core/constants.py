@@ -54,17 +54,12 @@ class RedeemType:
     ALL = (RECHARGE, GIFT)
 
 
-class OrderStatus:
-    PENDING = "pending"
-    PAID = "paid"
-
-
 class TxType:
     """transactions.type. Usage charges are not written to the ledger."""
 
     REDEEM = "redeem"
     REDEEM_GIFT = "redeem_gift"
-    ONLINE = "online"
+    ONLINE = "online"  # retired online payment; kept for historical ledger rows and recharge stats
     ADMIN = "admin"
     BONUS = "bonus"  # an administrator's gift; older rows also hold the retired sign-up bonus
     ALL = (REDEEM, REDEEM_GIFT, ONLINE, ADMIN, BONUS)

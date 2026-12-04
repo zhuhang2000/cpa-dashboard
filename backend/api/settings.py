@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import get_connection, get_runtime, json_body, require_admin
 from core.constants import VERSION
-from services.billing import epay_conf
 from services.notices import latest_at
 
 router = APIRouter(tags=["settings"])
@@ -16,7 +15,6 @@ router = APIRouter(tags=["settings"])
 @router.get("/api/status")
 def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
     cfg, settings = runtime.cfg, runtime.settings
-    pay, conf = cfg["payment"], epay_conf(cfg)
     return {
         "site_name": settings.get("site_name"),
         "public_api_base": settings.get("public_api_base"),
@@ -24,14 +22,7 @@ def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
         "allow_register": settings.get("allow_register"),
         "currency_symbol": cfg["currency_symbol"],
         "max_keys_per_user": cfg["max_keys_per_user"],
-        "payment": {
-            "online": conf is not None,
-            "channels": conf["channels"] if conf else [],
-            "presets": pay["presets"],
-            "min_amount": pay["min_amount"],
-            "max_amount": pay["max_amount"],
-            "credit_ratio": pay["credit_ratio"],
-        },
+        "credit_ratio": cfg["credit_ratio"],
         "version": VERSION,
     }
 

@@ -1,18 +1,15 @@
-"""Balances, recharge codes and payment orders.
+"""Balances and recharge codes.
 
 Balances use integer micro-units. Each operation that changes a balance owns its
 transaction; apply_credit is the shared primitive for an existing transaction.
 """
 
-import secrets
-import time
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from core.constants import OrderStatus, RedeemStatus, RedeemType, TxType
+from core.constants import RedeemStatus, RedeemType, TxType
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
 from core.security import new_redeem_code
-from integrations import epay
 
 MICRO = 1000000
 DAY_MS = 86400000
@@ -106,11 +103,6 @@ def list_transactions(conn, user_id, page, size, offset, admin=False):
     return {"items": items, "total": total, "page": page, "page_size": size}
 
 
-def epay_conf(cfg):
-    conf = cfg["payment"]["epay"]
-    return conf if conf["enabled"] else None
-
-
 # ---- User operations ----
 
 
@@ -159,117 +151,6 @@ def redeem(conn, user_id, raw_code, limiter, ip):
             limiter.add(key)
         raise ApiError(400, error)
     return {"amount": money(row["amount_micro"]), "balance": money(balance)}
-
-
-def list_orders(conn, user_id, page, size, offset):
-    total = conn.execute("SELECT COUNT(*) FROM orders WHERE user_id = ?", (user_id,)).fetchone()[0]
-    rows = conn.execute(
-        "SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
-        (user_id, size, offset),
-    ).fetchall()
-    return {
-        "items": [
-            {
-                "order_no": r["order_no"],
-                "channel": r["channel"],
-                "pay_amount": r["pay_amount"],
-                "credit": money(r["credit_micro"]),
-                "status": r["status"],
-                "created_at": r["created_at"],
-                "paid_at": r["paid_at"],
-            }
-            for r in rows
-        ],
-        "total": total,
-        "page": page,
-        "page_size": size,
-    }
-
-
-def create_order(conn, cfg, setting, limiter, user_id, data, origin_url):
-    conf = epay_conf(cfg)
-    if conf is None:
-        raise ApiError(400, "在线支付未开启，请使用兑换码充值")
-    channel = str(data.get("channel") or "")
-    if channel not in conf["channels"]:
-        raise ApiError(400, "不支持的支付方式")
-    pay = cfg["payment"]
-    try:
-        amount = Decimal(str(data.get("amount"))).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    except (InvalidOperation, ValueError):
-        raise ApiError(400, "金额格式不正确")
-    if (
-        not amount.is_finite()
-        or amount < Decimal(str(pay["min_amount"]))
-        or amount > Decimal(str(pay["max_amount"]))
-    ):
-        raise ApiError(400, "充值金额需在 %s - %s 之间" % (pay["min_amount"], pay["max_amount"]))
-    if not limiter.allow("order:%d" % user_id, 20, 3600):
-        raise ApiError(429, "下单过于频繁，请稍后再试")
-    credit = to_micro(amount * Decimal(str(pay["credit_ratio"])))
-    order_no = "P%s%06d" % (time.strftime("%Y%m%d%H%M%S"), secrets.randbelow(1000000))
-    conn.execute(
-        "INSERT INTO orders (order_no, user_id, channel, pay_amount, credit_micro, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (order_no, user_id, channel, str(amount), credit, now_ms()),
-    )
-    site = (conf["site_url"] or origin_url).rstrip("/")
-    site_name = setting("site_name")
-    pay_url = epay.build_pay_url(
-        conf,
-        channel,
-        order_no,
-        str(amount),
-        "%s 余额充值" % site_name,
-        site + "/api/pay/epay/notify",
-        site + "/api/pay/epay/return",
-        site_name,
-    )
-    return {"order_no": order_no, "pay_url": pay_url}
-
-
-def settle_epay(conn, cfg, params):
-    """Verify a gateway callback and credit once; return (ok, order_no, changed)."""
-    conf = epay_conf(cfg)
-    order_no = str(params.get("out_trade_no") or "")
-    if conf is None or not epay.verify(params, conf["key"]):
-        return False, order_no, False
-    if str(params.get("pid")) != str(conf["pid"]) or params.get("trade_status") != "TRADE_SUCCESS":
-        return False, order_no, False
-    with transaction(conn):
-        order = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone()
-        if order is None:
-            return False, order_no, False
-        if order["status"] == OrderStatus.PAID:
-            return True, order_no, False
-        try:
-            if Decimal(str(params.get("money"))) != Decimal(order["pay_amount"]):
-                return False, order_no, False
-        except InvalidOperation:
-            return False, order_no, False
-        conn.execute(
-            "UPDATE orders SET status = ?, trade_no = ?, paid_at = ? "
-            "WHERE order_no = ? AND status = ?",
-            (
-                OrderStatus.PAID,
-                str(params.get("trade_no") or ""),
-                now_ms(),
-                order_no,
-                OrderStatus.PENDING,
-            ),
-        )
-        label = {"alipay": "支付宝", "wxpay": "微信支付", "qqpay": "QQ 钱包"}.get(
-            order["channel"], order["channel"]
-        )
-        apply_credit(
-            conn,
-            order["user_id"],
-            order["credit_micro"],
-            TxType.ONLINE,
-            ref=order_no,
-            note="在线充值（%s）" % label,
-        )
-    return True, order_no, True
 
 
 # ---- Administrator operations ----

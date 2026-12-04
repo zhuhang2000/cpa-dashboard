@@ -17,7 +17,7 @@ from api.dependencies import (
     require_user,
 )
 from services import accounts, usage
-from services.billing import MICRO, epay_conf, money
+from services.billing import MICRO, money
 
 router = APIRouter(tags=["usage"])
 
@@ -252,7 +252,4 @@ def admin_overview(conn=Depends(get_connection), runtime=Depends(get_runtime)):
             or not node["cpa_configured"]
             or node["cpa"]["ok"] is False
         ],
-        "config": {
-            "online_payment": epay_conf(runtime.cfg) is not None,
-        },
     }
