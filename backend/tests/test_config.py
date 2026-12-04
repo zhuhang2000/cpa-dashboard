@@ -30,16 +30,7 @@ NODE1_CPA_BASE_URL=http://127.0.0.1:8317
 NODE1_CPA_MANAGEMENT_KEY=
 NODE1_CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite
 BILL_FAILED_REQUESTS=false
-PAYMENT_PRESETS=10,30,50,100,200,500
-PAYMENT_MIN_AMOUNT=1
-PAYMENT_MAX_AMOUNT=10000
 PAYMENT_CREDIT_RATIO=1.0
-EPAY_ENABLED=false
-EPAY_GATEWAY=
-EPAY_PID=
-EPAY_KEY=
-EPAY_CHANNELS=alipay,wxpay
-EPAY_SITE_URL=
 """
 
 
@@ -109,29 +100,30 @@ def test_sync_settings_below_their_lower_bounds_are_refused(config_path):
             config.load_config(config_path)
 
 
-def test_online_payment_needs_gateway_merchant_and_key(config_path):
-    text = SAMPLE_ENV.replace("EPAY_ENABLED=false", "EPAY_ENABLED=true")
-    config_path.write_text(text)
-    assert config.load_config(config_path)["payment"]["epay"]["enabled"] is False
-    text = text.replace("EPAY_GATEWAY=", "EPAY_GATEWAY=https://pay.example.test")
-    text = text.replace("EPAY_PID=", "EPAY_PID=1001").replace("EPAY_KEY=", "EPAY_KEY=k")
-    config_path.write_text(text)
-    assert config.load_config(config_path)["payment"]["epay"]["enabled"] is True
+def test_legacy_payment_env_keys_are_ignored_and_credit_ratio_defaults(config_path):
+    legacy = (
+        SAMPLE_ENV.replace("PAYMENT_CREDIT_RATIO=1.0\n", "")
+        + "PAYMENT_PRESETS=10,30\nPAYMENT_MIN_AMOUNT=1\nPAYMENT_MAX_AMOUNT=100\n"
+        + "EPAY_ENABLED=true\nEPAY_GATEWAY=https://pay.example.test\n"
+        + "EPAY_PID=1001\nEPAY_KEY=k\nEPAY_CHANNELS=alipay,wxpay\nEPAY_SITE_URL=\n"
+    )
+    config_path.write_text(legacy)
+    cfg = config.load_config(config_path)
+    assert "payment" not in cfg
+    assert cfg["credit_ratio"] == 1.0
 
 
 def test_type_conversions(config_path):
     text = SAMPLE_ENV.replace("ALLOW_REGISTER=true", "ALLOW_REGISTER=false")
     text = text.replace("MAX_KEYS_PER_USER=10", "MAX_KEYS_PER_USER=20")
-    text = text.replace("PAYMENT_PRESETS=10,30,50,100,200,500", "PAYMENT_PRESETS=5,15,50")
-    text = text.replace("EPAY_CHANNELS=alipay,wxpay", "EPAY_CHANNELS=alipay")
+    text = text.replace("PAYMENT_CREDIT_RATIO=1.0", "PAYMENT_CREDIT_RATIO=2.5")
     text = text.replace("TRUST_PROXY=false", "TRUST_PROXY=true")
     config_path.write_text(text)
 
     cfg = config.load_config(config_path)
     assert cfg["allow_register"] is False
     assert cfg["max_keys_per_user"] == 20
-    assert cfg["payment"]["presets"] == [5, 15, 50]
-    assert cfg["payment"]["epay"]["channels"] == ["alipay"]
+    assert cfg["credit_ratio"] == 2.5
     assert cfg["trust_proxy"] is True
 
 

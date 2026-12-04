@@ -1,14 +1,10 @@
 """Financial operations keep their transaction and pricing contracts after extraction."""
 
-from copy import deepcopy
-
 import pytest
 
-from core.config import load_config
-from core.constants import OrderStatus, RedeemType, TxType
+from core.constants import RedeemType, TxType
 from core.db import MIGRATIONS, connect, init_db, transaction
 from core.security import RateLimiter
-from integrations import epay
 from services import billing, pricing
 
 
@@ -25,79 +21,6 @@ def billing_conn(tmp_path):
         yield conn
     finally:
         conn.close()
-
-
-def payment_config():
-    cfg = deepcopy(load_config())
-    cfg["payment"]["epay"].update(
-        enabled=True,
-        gateway="https://pay.example.test",
-        pid="merchant",
-        key="test-key",
-        site_url="https://portal.example.test",
-    )
-    return cfg
-
-
-def signed_callback(cfg, order_no, **changes):
-    params = {
-        "pid": "merchant",
-        "out_trade_no": order_no,
-        "trade_no": "gateway-trade",
-        "trade_status": "TRADE_SUCCESS",
-        "money": "12.34",
-    }
-    params.update(changes)
-    params["sign"] = epay.sign(params, cfg["payment"]["epay"]["key"])
-    return params
-
-
-def test_payment_callback_credits_once_and_reports_changed(billing_conn):
-    cfg = payment_config()
-    order = billing.create_order(
-        billing_conn,
-        cfg,
-        lambda _: "Test portal",
-        RateLimiter(),
-        1,
-        {"channel": "alipay", "amount": "12.349"},
-        "https://fallback.example.test",
-    )
-    order_no = order["order_no"]
-    assert billing.settle_epay(billing_conn, cfg, signed_callback(cfg, order_no, money="99")) == (
-        False,
-        order_no,
-        False,
-    )
-    params = signed_callback(cfg, order_no)
-    assert billing.settle_epay(billing_conn, cfg, params) == (True, order_no, True)
-    assert billing.settle_epay(billing_conn, cfg, params) == (True, order_no, False)
-    user = billing_conn.execute("SELECT * FROM users WHERE id = 1").fetchone()
-    assert user["balance_micro"] == 22340000
-    assert user["total_recharge_micro"] == 12340000
-    assert billing_conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 1
-    saved = billing_conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone()
-    assert saved["status"] == OrderStatus.PAID
-    assert saved["pay_amount"] == "12.34"
-    assert saved["trade_no"] == "gateway-trade"
-
-
-def test_payment_callback_rejects_bad_signature_without_writing(billing_conn):
-    cfg = payment_config()
-    order = billing.create_order(
-        billing_conn,
-        cfg,
-        lambda _: "Test portal",
-        RateLimiter(),
-        1,
-        {"channel": "alipay", "amount": "12.34"},
-        "https://fallback.example.test",
-    )
-    params = signed_callback(cfg, order["order_no"])
-    params["sign"] = "invalid"
-    assert billing.settle_epay(billing_conn, cfg, params) == (False, order["order_no"], False)
-    assert billing_conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0
-    assert billing_conn.execute("SELECT balance_micro FROM users").fetchone()[0] == 10000000
 
 
 def test_create_codes_supports_cli_and_retries_collisions(billing_conn, monkeypatch):

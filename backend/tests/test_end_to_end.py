@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from core.config import load_config
 from core.db import now_ms
 from core.security import sha256_hex
-from integrations import epay
 from runtime.app import Runtime, create_app
 
 EXPECTED_ROUTES = {
@@ -30,11 +29,6 @@ EXPECTED_ROUTES = {
     ("GET", "/api/usage/export"),
     ("GET", "/api/billing/transactions"),
     ("POST", "/api/billing/redeem"),
-    ("GET", "/api/billing/orders"),
-    ("POST", "/api/billing/orders"),
-    ("GET", "/api/pay/epay/notify"),
-    ("POST", "/api/pay/epay/notify"),
-    ("GET", "/api/pay/epay/return"),
     ("GET", "/api/admin/overview"),
     ("GET", "/api/admin/users"),
     ("POST", "/api/admin/users/archive"),
@@ -91,7 +85,7 @@ class FakeCPA:
         self.keys = list(keys)
 
 
-def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key="test-payment-key"):
+def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     """Reusable HTTP scenario; setup callbacks keep it independent of app internals.
 
     Clients need request(), headers and their own cookie jars. The returned
@@ -122,7 +116,7 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
         return payload, response
 
     status, _ = call(admin, "GET", "/api/status")
-    assert status["payment"]["online"] is True
+    assert "payment" not in status and status["credit_ratio"] == 1.0
     call(admin, "GET", "/api/prices")
     registered, _ = call(
         admin,
@@ -373,32 +367,9 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
     )
     assert admin_logs["total"] == 2 and admin_logs["sum_cost"] == 3
 
-    order, _ = call(
-        user, "POST", "/api/billing/orders", json={"channel": "alipay", "amount": "12.34"}
-    )
-    orders, _ = call(user, "GET", "/api/billing/orders")
-    assert orders["total"] == 1 and orders["items"][0]["status"] == "pending"
-    params = {
-        "pid": "merchant",
-        "out_trade_no": order["order_no"],
-        "trade_no": "scenario-trade",
-        "trade_status": "TRADE_SUCCESS",
-        "money": "12.34",
-    }
-    params["sign"] = epay.sign(params, payment_key)
-    result, _ = call(user, "GET", "/api/pay/epay/notify", params=params)
-    assert result == "success"
-    result, _ = call(user, "POST", "/api/pay/epay/notify", data=params)
-    assert result == "success"
-    _, returned = call(
-        user, "GET", "/api/pay/epay/return", expected=302, params=params, follow_redirects=False
-    )
-    assert "result=success" in returned.headers["location"]
-    orders, _ = call(user, "GET", "/api/billing/orders")
-    assert orders["items"][0]["status"] == "paid" and orders["items"][0]["credit"] == 12.34
     ledger, _ = call(user, "GET", "/api/billing/transactions")
-    assert ledger["total"] == 3
-    assert {entry["type"] for entry in ledger["items"]} == {"admin", "redeem", "online"}
+    assert ledger["total"] == 2
+    assert {entry["type"] for entry in ledger["items"]} == {"admin", "redeem"}
     assert all("****" in entry["ref"] for entry in ledger["items"] if entry["type"] == "redeem")
     admin_ledger, _ = call(
         admin,
@@ -407,12 +378,12 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
         route="/api/admin/users/{user_id}/billing/transactions",
     )
     by_type = {entry["type"]: entry for entry in admin_ledger["items"]}
-    assert admin_ledger["total"] == 3 and by_type["redeem"]["ref"] == codes[0]
-    assert by_type["admin"]["operator"] == "scenario-admin" and by_type["online"]["operator"] == ""
+    assert admin_ledger["total"] == 2 and by_type["redeem"]["ref"] == codes[0]
+    assert by_type["admin"]["operator"] == "scenario-admin"
     tagged_ledger, _ = call(
         admin, "GET", "/api/admin/billing/transactions", params={"tag": "VIP", "q": "scenario-user"}
     )
-    assert (tagged_ledger["total"], tagged_ledger["sum_amount"]) == (3, 27.34)
+    assert (tagged_ledger["total"], tagged_ledger["sum_amount"]) == (2, 15)
     assert {entry["username"] for entry in tagged_ledger["items"]} == {"scenario-user"}
     operator = tagged_ledger["operators"][0]
     assert operator["username"] == "scenario-admin"
@@ -424,13 +395,13 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
     )
     assert (by_operator["total"], by_operator["sum_credit"], by_operator["sum_debit"]) == (1, 10, 0)
     me, _ = call(user, "GET", "/api/user/me")
-    assert me["user"]["balance"] == 24.34 and me["user"]["total_spent"] == 3
-    assert me["user"]["total_recharge"] == 27.34
+    assert me["user"]["balance"] == 12 and me["user"]["total_spent"] == 3
+    assert me["user"]["total_recharge"] == 15
 
     overview, _ = call(admin, "GET", "/api/admin/overview")
     assert overview["users"]["total"] == 2
     assert overview["usage"]["today"] == {"requests": 2, "cost": 3}
-    assert overview["recharge"]["today"] == 27.34
+    assert overview["recharge"]["today"] == 15
     res, _ = call(
         admin,
         "POST",
@@ -516,13 +487,6 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
         {**cfg["nodes"][0], "usage_db": usage_db, "cpamp_base_url": "", "cpamp_admin_key": ""}
     ]
     cfg["router"] = {"control_url": "", "control_token": ""}
-    cfg["payment"]["epay"].update(
-        enabled=True,
-        gateway="https://pay.example.test",
-        pid="merchant",
-        key="test-payment-key",
-        site_url="https://portal.example.test",
-    )
     source = sqlite3.connect(usage_db)
     source.executescript("""
         CREATE TABLE usage_events (
@@ -585,7 +549,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 53
+    assert len(EXPECTED_ROUTES) == 48
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
@@ -594,7 +558,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
     try:
         user = conn.execute("SELECT * FROM users WHERE username = 'scenario-user'").fetchone()
         assert (user["balance_micro"], user["total_spent_micro"], user["status"]) == (
-            24340000,
+            12000000,
             3000000,
             "banned",
         )
@@ -605,6 +569,6 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             == 0
         )
         assert conn.execute("SELECT COUNT(*) FROM usage_logs").fetchone()[0] == 2
-        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 2
     finally:
         conn.close()

@@ -71,10 +71,6 @@ def test_csrf_content_type_and_body_limit(client):
     # The streamed request has no Content-Length; it must have the same bound.
     response = client.post("/api/auth/login", content=iter([b"x" * (1 << 20), b"x"]))
     assert response.status_code == 413
-    # The payment gateway must be able to POST its signed form without CSRF headers.
-    client.headers.pop("X-Requested-With")
-    response = client.post("/api/pay/epay/notify", data={"out_trade_no": "missing"})
-    assert response.status_code == 200 and response.text == "fail"
 
 
 def test_auth_and_csrf_precede_json_errors(client):
@@ -86,7 +82,7 @@ def test_auth_and_csrf_precede_json_errors(client):
     client.headers["X-Requested-With"] = "portal"
     for path in (
         "/api/user/password",
-        "/api/billing/orders",
+        "/api/billing/redeem",
         "/api/admin/codes",
         "/api/admin/prices/discount",
     ):
@@ -196,6 +192,7 @@ def test_openapi_is_available_to_admin(admin_client):
     assert response.status_code == 200
     paths = response.json()["paths"]
     assert "/api/auth/login" in paths
-    assert "post" in paths["/api/pay/epay/notify"] and "get" in paths["/api/pay/epay/notify"]
+    assert "/api/billing/redeem" in paths
+    assert "/api/billing/orders" not in paths and "/api/pay/epay/notify" not in paths
     assert "/api/keys/{key_id}" in paths
     assert admin_client.get("/api/docs").status_code == 200
