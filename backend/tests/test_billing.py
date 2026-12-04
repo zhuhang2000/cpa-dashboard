@@ -6,7 +6,7 @@ import pytest
 
 from core.config import load_config
 from core.constants import OrderStatus, RedeemType, TxType
-from core.db import connect, init_db, transaction
+from core.db import MIGRATIONS, connect, init_db, transaction
 from core.security import RateLimiter
 from integrations import epay
 from services import billing, pricing
@@ -235,24 +235,19 @@ def test_all_transactions_filters_combine_and_the_totals_follow_them(billing_con
 
 
 def test_pricing_precedence_aliases_and_public_visibility(billing_conn):
-    settings = {
-        "default_input_price": 7,
-        "default_output_price": 14,
-        "cpamp_price_discount": 0.5,
-        "use_cpamp_prices": True,
-    }
     external = pricing.prices_from_external(
         {
             "Demo": {"input": 2, "output": 4, "cache_read": 0.2, "cache_write": 2.5},
+            "Other": {"input": 4, "output": 8, "cache_read": 0.4, "cache_write": 5},
         }
     )
-    pricing.upsert_price(billing_conn, {"model": "Demo", "input": 3, "output": 6})
-    book = pricing.build_price_book(billing_conn, external, settings.get)
-    overridden, source = book.resolve("Demo")
-    assert source == "override"
-    assert overridden.cost_micro(1000000, 0, 0, 0) == 3000000
+    pricing.upsert_price(billing_conn, {"model": "Demo", "discount": 0.5, "note": "半价促销"})
+    book = pricing.build_price_book(billing_conn, external)
+    discounted, source = book.resolve("Demo")
+    assert source == "discount"
+    assert discounted.cost_micro(1000000, 0, 0, 0) == 1000000
     alias, source = book.resolve("vendor/demo")
-    assert source == "cpamp"
+    assert source == "discount"
     assert alias.as_dict() == {
         "input": 1,
         "output": 2,
@@ -260,39 +255,55 @@ def test_pricing_precedence_aliases_and_public_visibility(billing_conn):
         "cache_write": 1.25,
         "tiers": [],
     }
-    fallback, source = book.resolve("unknown-model")
-    assert source == "default"
-    assert fallback.output == 14
+    full, source = book.resolve("vendor/other")
+    assert source == "cpamp"
+    assert full.input == 4
+    assert book.resolve("unknown-model") == (None, "none")
+
+    assert pricing.set_discounts(billing_conn, {"models": ["Other"], "discount": 0}) == {
+        "updated": 1
+    }
+    free_book = pricing.build_price_book(billing_conn, external)
+    free, source = free_book.resolve("Other")
+    assert source == "discount" and free.cost_micro(1000000, 1000000, 0, 500000) == 0
+
+    assert pricing.set_discounts(billing_conn, {"models": ["Demo", "Other"], "discount": 0.8}) == {
+        "updated": 2
+    }
+    assert pricing.set_discounts(billing_conn, {"models": ["Demo", "Other"], "discount": None}) == {
+        "updated": 2
+    }
+    reset_book = pricing.build_price_book(billing_conn, external)
+    assert reset_book.resolve("Demo")[1] == "cpamp"
+    assert reset_book.resolve("Other")[1] == "cpamp"
+    assert [row["model"] for row in billing_conn.execute("SELECT model FROM model_prices")] == [
+        "Demo"
+    ]
+
     pricing.set_visibility(billing_conn, {"model": "Demo", "hidden": True})
-    assert pricing.list_prices(billing_conn, external, settings.get, "$")["items"] == []
-    assert (
-        pricing.admin_list_prices(billing_conn, external, settings.get)["items"][0]["hidden"]
-        is True
-    )
+    public_models = [m["model"] for m in pricing.list_prices(billing_conn, external, "$")["items"]]
+    assert "Demo" not in public_models and "Other" in public_models
+    admin_items = {
+        m["model"]: m for m in pricing.admin_list_prices(billing_conn, external)["items"]
+    }
+    assert admin_items["Demo"]["hidden"] is True and admin_items["Demo"]["note"] == "半价促销"
 
 
 def test_long_context_tier_prices_the_whole_request_and_takes_the_discount(billing_conn):
-    settings = {
-        "default_input_price": 0,
-        "default_output_price": 0,
-        "cpamp_price_discount": 0.8,
-        "use_cpamp_prices": True,
-    }
     tier = {"threshold": 272000, "input": 8, "output": 30, "cache_read": 0.8, "cache_write": 10}
     base = {"input": 4, "output": 20, "cache_read": 0.4, "cache_write": 5, "tiers": [tier]}
-    external = pricing.prices_from_external({"Long": base, "Flat": base})
-    pricing.upsert_price(billing_conn, {"model": "Flat", "input": 3, "output": 6})
-    book = pricing.build_price_book(billing_conn, external, settings.get)
-    price, source = book.resolve("Long")
-    assert source == "cpamp"
+    external = pricing.prices_from_external({"Discounted": base, "Full": base})
+    pricing.upsert_price(billing_conn, {"model": "Discounted", "discount": 0.8})
+    book = pricing.build_price_book(billing_conn, external)
+    discounted, source = book.resolve("Discounted")
+    assert source == "discount"
     # Input exactly at the threshold stays on the base price; one token more moves every token.
-    assert price.cost_micro(72000, 200000, 0, 10000) == 454400
-    assert price.cost_micro(100000, 200000, 0, 10000) == 1008000
-    # An administrator override is one flat price however long the request.
-    override, source = book.resolve("Flat")
-    assert source == "override"
-    assert override.cost_micro(100000, 200000, 0, 10000) == 420000
-    # Both price pages list the discounted tier with the selling price; an override lists none.
+    assert discounted.cost_micro(72000, 200000, 0, 10000) == 454400
+    assert discounted.cost_micro(100000, 200000, 0, 10000) == 1008000
+    full, source = book.resolve("Full")
+    assert source == "cpamp"
+    assert full.cost_micro(100000, 200000, 0, 10000) == 1260000
+    # Both price pages list the discounted tier for Discounted and full official tier for Full.
     selling = {
         "threshold": 272000,
         "input": 6.4,
@@ -300,35 +311,63 @@ def test_long_context_tier_prices_the_whole_request_and_takes_the_discount(billi
         "cache_read": 0.64,
         "cache_write": 8,
     }
-    listed = {
-        m["model"]: m
-        for m in pricing.list_prices(billing_conn, external, settings.get, "$")["items"]
-    }
-    assert (listed["Long"]["tiers"], listed["Flat"]["tiers"]) == ([selling], [])
-    admin = {
-        m["model"]: m
-        for m in pricing.admin_list_prices(billing_conn, external, settings.get)["items"]
-    }
-    assert (admin["Long"]["price"]["tiers"], admin["Flat"]["price"]["tiers"]) == ([selling], [])
-    assert admin["Flat"]["cpamp"]["tiers"] == [tier]
+    listed = {m["model"]: m for m in pricing.list_prices(billing_conn, external, "$")["items"]}
+    assert (listed["Discounted"]["tiers"], listed["Full"]["tiers"]) == ([selling], [tier])
+    admin = {m["model"]: m for m in pricing.admin_list_prices(billing_conn, external)["items"]}
+    assert (admin["Discounted"]["price"]["tiers"], admin["Full"]["price"]["tiers"]) == (
+        [selling],
+        [tier],
+    )
+    assert admin["Discounted"]["cpamp"]["tiers"] == [tier]
 
 
 def test_public_prices_carry_the_discount_and_official_prices(billing_conn):
-    settings = {
-        "default_input_price": 0,
-        "default_output_price": 0,
-        "cpamp_price_discount": 0.8,
-        "use_cpamp_prices": True,
-    }
     official = {"input": 10, "output": 20, "cache_read": 1, "cache_write": 12.5}
-    external = pricing.prices_from_external({"Custom": official, "Official": official})
-    pricing.upsert_price(billing_conn, {"model": "Custom", "input": 3, "output": 6})
-    listing = pricing.list_prices(billing_conn, external, settings.get, "$")
-    custom, listed = listing["items"]
-    assert listing["discount"] == 0.8
-    assert (custom["input"], custom["official"]) == (3, None)
-    assert (listed["input"], listed["output"], listed["official"]) == (
-        8,
-        16,
-        {**official, "tiers": []},
+    external = pricing.prices_from_external({"Discounted": official, "Official": official})
+    pricing.upsert_price(billing_conn, {"model": "Discounted", "discount": 0.8})
+    listing = pricing.list_prices(billing_conn, external, "$")
+    discounted, full = listing["items"]
+    assert "discount" not in listing
+    assert (
+        discounted["input"],
+        discounted["output"],
+        discounted["discount"],
+        discounted["official"],
+    ) == (8, 16, 0.8, {**official, "tiers": []})
+    assert (full["input"], full["output"], full["discount"], full["official"]) == (
+        10,
+        20,
+        None,
+        None,
     )
+
+
+def test_schema_v9_migrates_legacy_model_prices(tmp_path):
+    path = str(tmp_path / "legacy.sqlite")
+    conn = connect(path)
+    try:
+        conn.executescript("\n".join(MIGRATIONS[:8]) + "\nPRAGMA user_version = 8;")
+        conn.execute(
+            "INSERT INTO model_prices "
+            "(model, input_price, output_price, cache_read_price, cache_write_price, note, updated_at) "
+            "VALUES ('no-note', 1, 2, NULL, NULL, NULL, 1)"
+        )
+        conn.execute(
+            "INSERT INTO model_prices "
+            "(model, input_price, output_price, cache_read_price, cache_write_price, note, updated_at) "
+            "VALUES ('with-note', 3, 4, NULL, NULL, '  支持 1M  ', 1)"
+        )
+    finally:
+        conn.close()
+
+    init_db(path)
+    conn = connect(path)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+        rows = [
+            tuple(r)
+            for r in conn.execute("SELECT model, discount, note FROM model_prices").fetchall()
+        ]
+        assert rows == [("with-note", None, "  支持 1M  ")]
+    finally:
+        conn.close()

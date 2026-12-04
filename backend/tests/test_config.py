@@ -29,10 +29,6 @@ CPAMP_BATCH_SIZE=1000
 NODE1_CPA_BASE_URL=http://127.0.0.1:8317
 NODE1_CPA_MANAGEMENT_KEY=
 NODE1_CPAMP_USAGE_DB=/opt/services/cpa-manager-plus/data/usage.sqlite
-USE_CPAMP_PRICES=true
-CPAMP_PRICE_DISCOUNT=1.0
-DEFAULT_INPUT_PRICE=0
-DEFAULT_OUTPUT_PRICE=0
 BILL_FAILED_REQUESTS=false
 PAYMENT_PRESETS=10,30,50,100,200,500
 PAYMENT_MIN_AMOUNT=1
@@ -60,20 +56,32 @@ def test_loading_reads_env_values(config_path):
     cfg = config.load_config(config_path)
     assert cfg["site_name"] == "API 控制台"
     assert cfg["port"] == 18400
+    assert cfg["pricing"] == {"bill_failed_requests": False}
     assert Path(cfg["data_dir"]) == config_path.parents[1] / "data"
     assert Path(cfg["frontend_dir"]) == config_path.parents[2] / "frontend" / "dist"
+
+
+def test_legacy_pricing_env_keys_are_ignored(config_path):
+    legacy = (
+        SAMPLE_ENV
+        + "USE_CPAMP_PRICES=false\nCPAMP_PRICE_DISCOUNT=0.8\n"
+        + "DEFAULT_INPUT_PRICE=1\nDEFAULT_OUTPUT_PRICE=2\n"
+    )
+    config_path.write_text(legacy)
+    cfg = config.load_config(config_path)
+    assert cfg["pricing"] == {"bill_failed_requests": False}
 
 
 def test_loading_preserves_user_edits(config_path):
     text = SAMPLE_ENV.replace("SITE_NAME=API 控制台", "SITE_NAME=User configured site")
     text = text.replace("PORT=18400", "PORT=19000")
-    text = text.replace("DEFAULT_INPUT_PRICE=0", "DEFAULT_INPUT_PRICE=2.5")
+    text = text.replace("BILL_FAILED_REQUESTS=false", "BILL_FAILED_REQUESTS=true")
     config_path.write_text(text)
 
     cfg = config.load_config(config_path)
     assert cfg["site_name"] == "User configured site"
     assert cfg["port"] == 19000
-    assert cfg["pricing"]["default_input_price"] == 2.5
+    assert cfg["pricing"]["bill_failed_requests"] is True
 
 
 def test_relative_paths_are_based_on_env_directory(config_path):

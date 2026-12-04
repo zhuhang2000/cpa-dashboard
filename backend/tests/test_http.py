@@ -88,7 +88,7 @@ def test_auth_and_csrf_precede_json_errors(client):
         "/api/user/password",
         "/api/billing/orders",
         "/api/admin/codes",
-        "/api/admin/prices/delete",
+        "/api/admin/prices/discount",
     ):
         response = client.post(path, content="{", headers={"Content-Type": "application/json"})
         assert response.status_code == 401

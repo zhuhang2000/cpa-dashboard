@@ -54,7 +54,7 @@ EXPECTED_ROUTES = {
     ("DELETE", "/api/admin/codes/{code}"),
     ("GET", "/api/admin/prices"),
     ("PUT", "/api/admin/prices"),
-    ("POST", "/api/admin/prices/delete"),
+    ("POST", "/api/admin/prices/discount"),
     ("POST", "/api/admin/prices/visibility"),
     ("GET", "/api/admin/settings"),
     ("PUT", "/api/admin/settings"),
@@ -273,11 +273,10 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
         "/api/admin/settings",
         json={
             "site_name": "Scenario portal",
-            "cpamp_price_discount": 0.8,
         },
     )
     assert settings["settings"]["site_name"] == "Scenario portal"
-    assert settings["settings"]["cpamp_price_discount"] == 0.8
+    assert "cpamp_price_discount" not in settings["settings"]
     status, _ = call(user, "GET", "/api/status")
     assert status["site_name"] == "Scenario portal"
     assert status["notice_latest_at"] is None
@@ -306,12 +305,16 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
         admin,
         "PUT",
         "/api/admin/prices",
-        json={"model": "demo-model", "input": 2, "output": 4, "note": "test price"},
+        json={"model": "demo-model", "discount": 0.5, "note": "test price"},
     )
     prices, _ = call(admin, "GET", "/api/admin/prices")
-    assert prices["items"][0]["source"] == "override"
+    assert prices["items"][0]["source"] == "discount" and prices["items"][0]["discount"] == 0.5
     public, _ = call(user, "GET", "/api/prices")
-    assert public["items"][0]["input"] == 2
+    assert (
+        public["items"][0]["input"] == 2
+        and public["items"][0]["discount"] == 0.5
+        and public["items"][0]["official"]["input"] == 4
+    )
     call(
         admin, "POST", "/api/admin/prices/visibility", json={"model": "demo-model", "hidden": True}
     )
@@ -428,11 +431,38 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage, payment_key=
     assert overview["users"]["total"] == 2
     assert overview["usage"]["today"] == {"requests": 2, "cost": 3}
     assert overview["recharge"]["today"] == 27.34
-    call(admin, "POST", "/api/admin/prices/delete", json={"model": "demo-model"})
+    res, _ = call(
+        admin,
+        "POST",
+        "/api/admin/prices/discount",
+        json={"models": ["demo-model"], "discount": 0.8},
+    )
+    assert res["updated"] == 1
     public, _ = call(user, "GET", "/api/prices")
     listed = public["items"][0]
-    assert listed["source"] == "cpamp" and listed["input"] == 0.8 and public["discount"] == 0.8
-    assert listed["official"]["input"] == 1
+    assert (
+        listed["source"] == "discount"
+        and listed["input"] == 3.2
+        and listed["discount"] == 0.8
+        and listed["official"]["input"] == 4
+        and listed["note"] == "test price"
+    )
+    res, _ = call(
+        admin,
+        "POST",
+        "/api/admin/prices/discount",
+        json={"models": ["demo-model"], "discount": None},
+    )
+    assert res["updated"] == 1
+    public, _ = call(user, "GET", "/api/prices")
+    listed = public["items"][0]
+    assert (
+        listed["source"] == "cpamp"
+        and listed["input"] == 4
+        and listed["discount"] is None
+        and listed["official"] is None
+        and listed["note"] == "test price"
+    )
 
     call(user, "POST", "/api/auth/logout", json={})
     call(
@@ -500,7 +530,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             api_key_hash TEXT, input_tokens INTEGER, output_tokens INTEGER, failed INTEGER
         );
         CREATE TABLE model_prices (model TEXT, prompt_per_1m REAL, completion_per_1m REAL);
-        INSERT INTO model_prices VALUES ('demo-model', 1, 2);
+        INSERT INTO model_prices VALUES ('demo-model', 4, 8);
     """)
     source.close()
     runtime = Runtime(cfg)
