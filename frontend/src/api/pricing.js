@@ -5,6 +5,6 @@ export const pricingApi = {
 
   adminListPrices: () => http.get('/api/admin/prices'),
   adminUpsertPrice: (body) => http.put('/api/admin/prices', body),
-  adminDeletePrice: (body) => http.post('/api/admin/prices/delete', body),
+  adminSetDiscounts: (body) => http.post('/api/admin/prices/discount', body),
   adminSetVisibility: (body) => http.post('/api/admin/prices/visibility', body),
 }

@@ -15,8 +15,8 @@ function size(n) {
 
 // Which prices the user and admin price pages show: the standard ones, or the long-context tier
 // a request is billed at once its input (cache included) exceeds the threshold. `prices` returns
-// the price objects of the page (each with `tiers`); a model without a tier, such as an
-// administrator override, costs the same at any length.
+// the price objects of the page (each with `tiers`); a model without a tier costs the same at
+// any length.
 export function usePriceTiers(prices) {
   const thresholds = computed(() => [...new Set(prices().flatMap((p) => (p?.tiers ?? []).map((t) => t.threshold)))])
   const tier = reactive({

@@ -51,9 +51,9 @@
                 </div>
               </td>
               <td v-for="part in ['input', 'output']" :key="part" class="right num nowrap">
-                <div v-if="saved && m.official" class="deal">
+                <div v-if="saved(m) && m.official && tier.rates(m.official)[part] > 0" class="deal">
                   <s class="was" title="官方价">{{ price(tier.rates(m.official)[part]) }}</s>
-                  <span class="badge badge-accent plain save">省 {{ saved }}%</span>
+                  <span class="badge badge-accent plain save">省 {{ saved(m) }}%</span>
                 </div>
                 <div class="now">{{ price(tier.rates(m)[part]) }}</div>
               </td>
@@ -65,8 +65,9 @@
       </div>
       <div class="card-footer muted" style="font-size: 12.5px">
         <span
-          >费用 = 输入 tokens × 输入价 + 输出 tokens × 输出价（命中缓存按缓存计，推理计入输出）。<template v-if="saved"
-            >划线价为官方价，同享折扣。</template
+          >费用 = 输入 tokens × 输入价 + 输出 tokens × 输出价（命中缓存按缓存计，推理计入输出）。<template
+            v-if="hasDiscount"
+            >划线价为官方价，缓存同享折扣。</template
           ></span
         >
       </div>
@@ -86,7 +87,6 @@ import { price } from '@/utils/format'
 import { toast } from '@/toast'
 
 const items = ref([])
-const discount = ref(1)
 const loading = ref(true)
 const q = ref('')
 const tier = usePriceTiers(() => items.value)
@@ -95,14 +95,19 @@ const filtered = computed(() => {
   const term = q.value.toLowerCase()
   return term ? items.value.filter((m) => m.model.toLowerCase().includes(term)) : items.value
 })
+
 // Percent of the official price the discount saves (0.8 → 20); 0 when there is no discount.
-const saved = computed(() => Number(((1 - discount.value) * 100).toFixed(1)))
+function saved(m) {
+  if (m.discount === null || m.discount === undefined || m.discount >= 1) return 0
+  return Number(((1 - m.discount) * 100).toFixed(1))
+}
+
+const hasDiscount = computed(() => items.value.some((m) => saved(m) > 0 && m.official))
 
 onMounted(async () => {
   try {
     const data = await pricingApi.listPrices()
     items.value = data.items
-    discount.value = data.discount
   } catch (e) {
     toast.error(e.message)
   } finally {
