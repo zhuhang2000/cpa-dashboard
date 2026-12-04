@@ -7,13 +7,7 @@
       </div>
     </div>
 
-    <div v-if="resultMessage" class="alert" :class="resultOk ? 'alert-success' : 'alert-warning'">
-      <Icon :name="resultOk ? 'check-circle' : 'clock'" :size="16" />
-      <div class="alert-body">{{ resultMessage }}</div>
-      <button class="alert-close" aria-label="关闭" @click="resultMessage = ''"><Icon name="x" :size="16" /></button>
-    </div>
-
-    <div class="wallet" :class="{ 'has-online': online }">
+    <div class="wallet">
       <section class="card balance-card" aria-label="账户额度">
         <div class="balance-main">
           <div class="balance-head">
@@ -35,48 +29,31 @@
         </div>
       </section>
       <RedeemCard class="wallet-redeem" @redeemed="onRedeemed" />
-      <OnlinePayCard v-if="online" class="wallet-online" :payment="payment" />
     </div>
 
     <div class="card">
       <div class="card-header">
         <div class="card-title">余额记录</div>
-        <div v-if="online" class="tabs">
-          <button class="tab" :class="{ active: tab === 'tx' }" @click="switchTab('tx')">余额流水</button>
-          <button class="tab" :class="{ active: tab === 'orders' }" @click="switchTab('orders')">支付订单</button>
-        </div>
       </div>
-      <TransactionTable v-if="tab === 'tx'" :list="tx" />
-      <OrderTable v-else :list="orders" />
+      <TransactionTable :list="tx" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
 import Icon from '@/components/base/Icon.vue'
 import TransactionTable from '@/components/shared/TransactionTable.vue'
-import OnlinePayCard from '@/components/billing/OnlinePayCard.vue'
-import OrderTable from '@/components/billing/OrderTable.vue'
 import RedeemCard from '@/components/billing/RedeemCard.vue'
 import SpendTrend from '@/components/billing/SpendTrend.vue'
 import { billingApi } from '@/api/billing'
 import { usePagedList } from '@/composables/usePagedList'
-import { refreshUser, siteStore, sessionStore } from '@/stores'
+import { refreshUser, sessionStore } from '@/stores'
 import { money } from '@/utils/format'
 
-const route = useRoute()
-const router = useRouter()
-const payment = computed(() => siteStore.status?.payment || { online: false, channels: [], presets: [] })
-const online = computed(() => payment.value.online)
 const user = computed(() => sessionStore.user || {})
 const balance = computed(() => Number(user.value.balance) || 0)
-const tab = ref('tx')
 const tx = usePagedList(billingApi.listTransactions)
-const orders = usePagedList(billingApi.listOrders)
-const resultMessage = ref('')
-const resultOk = ref(false)
 
 // A redeemed code changes the balance and adds a ledger entry.
 function onRedeemed() {
@@ -84,48 +61,18 @@ function onRedeemed() {
   tx.load(1)
 }
 
-function switchTab(t) {
-  tab.value = t
-  if (t === 'orders') orders.load(1)
-}
-
 onMounted(() => {
-  const { order, result } = route.query
-  if (order) {
-    resultOk.value = result === 'success'
-    resultMessage.value = resultOk.value
-      ? `支付成功，订单 ${order} 已到账。`
-      : `订单 ${order} 尚未确认到账，通常几秒内完成，可稍后在“支付订单”中查看。`
-    router.replace({ query: {} })
-    if (online.value) tab.value = 'orders'
-  }
   refreshUser()
   tx.load(1)
-  if (tab.value === 'orders') orders.load(1)
 })
 </script>
 
 <style scoped>
-/* Balance on the left, recharge on the right, stretched to one height so their tops and bottoms line up.
-   With online pay enabled it takes the right column and the redeem card moves under the balance. */
+/* Balance on the left, recharge on the right, stretched to one height so their tops and bottoms line up. */
 .wallet {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-}
-.wallet.has-online {
-  grid-template-areas:
-    'balance online'
-    'redeem online';
-}
-.has-online .balance-card {
-  grid-area: balance;
-}
-.has-online .wallet-redeem {
-  grid-area: redeem;
-}
-.has-online .wallet-online {
-  grid-area: online;
 }
 
 .balance-card {
@@ -204,9 +151,6 @@ onMounted(() => {
 @media (max-width: 900px) {
   .wallet {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .wallet.has-online {
-    grid-template-areas: 'balance' 'online' 'redeem';
   }
 }
 @media (max-width: 560px) {

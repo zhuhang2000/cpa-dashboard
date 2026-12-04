@@ -91,7 +91,7 @@ import TransactionTable from '@/components/shared/TransactionTable.vue'
 import { accountsApi } from '@/api/accounts'
 import { billingApi } from '@/api/billing'
 import { usePagedList } from '@/composables/usePagedList'
-import { ROLES, TX_TYPES } from '@/constants'
+import { ROLES, TX_TYPES, TxType } from '@/constants'
 import { money, num, rangeBounds, toInputDate } from '@/utils/format'
 
 // Presets understood by rangeBounds.
@@ -105,10 +105,12 @@ const RANGE_OPTIONS = [
 ]
 const TYPE_OPTIONS = [
   { value: '', label: '全部类型' },
-  ...Object.entries(TX_TYPES).map(([value, entry]) => ({ value, label: entry.label })),
+  ...Object.entries(TX_TYPES)
+    .filter(([value]) => value !== TxType.ONLINE)
+    .map(([value, entry]) => ({ value, label: entry.label })),
 ]
 
-// Every user's ledger: redeem codes, online payments, and administrators' adjustments and gifts.
+// Every user's ledger: redeem codes, and administrators' adjustments and gifts.
 // The tag filter keeps the users carrying the tag now, each with its whole history.
 const emit = defineEmits(['close'])
 const range = ref('month')

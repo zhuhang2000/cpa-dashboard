@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { toast } from '@/toast'
 
 // State and loader for a paged list. `fetchPage` is a list endpoint from src/api (e.g.
-// billingApi.listOrders) returning { items, total, page, page_size }; `query` returns the current
+// billingApi.listTransactions) returning { items, total, page, page_size }; `query` returns the current
 // filters. The whole response is merged into the state, so an endpoint that returns more fields
 // (such as batches) can seed them through `extra`.
 export function usePagedList(fetchPage, query = () => ({}), extra = {}) {

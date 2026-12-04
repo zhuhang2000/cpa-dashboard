@@ -20,8 +20,6 @@ export const RedeemType = { RECHARGE: 'recharge', GIFT: 'gift' }
 // Not stored: the UI shows an unused code past its expiry date as expired.
 export const RedeemState = { EXPIRED: 'expired' }
 
-export const OrderStatus = { PENDING: 'pending', PAID: 'paid' }
-
 export const TxType = { REDEEM: 'redeem', REDEEM_GIFT: 'redeem_gift', ONLINE: 'online', ADMIN: 'admin', BONUS: 'bonus' }
 
 // Label and badge tone (badge-<tone>, '' for neutral) of each value, shown by <StatusBadge>.
@@ -56,14 +54,10 @@ export const REDEEM_TYPES = {
   [RedeemType.GIFT]: { label: '赠送', tone: 'accent' },
 }
 
-export const ORDER_STATUSES = {
-  [OrderStatus.PENDING]: { label: '待支付', tone: 'warning' },
-  [OrderStatus.PAID]: { label: '已到账', tone: 'success' },
-}
-
 export const TX_TYPES = {
   [TxType.REDEEM]: { label: '兑换码充值', tone: 'success' },
   [TxType.REDEEM_GIFT]: { label: '兑换码赠送', tone: 'accent' },
+  // Retired online payment; kept for historical ledger rows.
   [TxType.ONLINE]: { label: '在线充值', tone: 'success' },
   [TxType.ADMIN]: { label: '管理员调整', tone: 'info' },
   [TxType.BONUS]: { label: '管理员赠送', tone: 'accent' },
@@ -74,10 +68,4 @@ export const PRICE_SOURCES = {
   discount: { label: '折扣价', tone: 'accent' },
   cpamp: { label: '官方原价', tone: 'info' },
   none: { label: '未定价', tone: 'danger' },
-}
-
-export const PAY_CHANNELS = {
-  alipay: '支付宝',
-  wxpay: '微信支付',
-  qqpay: 'QQ 钱包',
 }

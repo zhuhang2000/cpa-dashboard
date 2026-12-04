@@ -21,7 +21,7 @@ export function ensureStatus() {
           site_name: 'API 控制台',
           currency_symbol: '$',
           allow_register: true,
-          payment: { online: false, channels: [], presets: [] },
+          credit_ratio: 1,
         }
         return siteStore.status
       })

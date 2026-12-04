@@ -85,8 +85,8 @@ import { currency, money, num } from '@/utils/format'
 import { toast } from '@/toast'
 
 const emit = defineEmits(['redeemed'])
-// Codes are sold at the same rate as online pay: ¥1 buys credit_ratio units of credit.
-const ratio = computed(() => Number(siteStore.status?.payment?.credit_ratio) || 1)
+// ¥1 buys credit_ratio units of credit.
+const ratio = computed(() => Number(siteStore.status?.credit_ratio) || 1)
 const code = ref('')
 const redeeming = ref(false)
 

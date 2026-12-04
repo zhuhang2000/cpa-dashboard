@@ -4,8 +4,7 @@
       <div>
         <h1 class="page-title">系统设置</h1>
         <p class="page-desc">
-          修改后立即生效，覆盖 config.json 中的同名配置。连接类配置（CPA 地址、管理密钥、支付参数）请在 config.json
-          中修改。
+          修改后立即生效，覆盖 config.json 中的同名配置。连接类配置（CPA 地址、管理密钥）请在 config.json 中修改。
         </p>
       </div>
     </div>
