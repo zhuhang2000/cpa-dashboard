@@ -21,9 +21,7 @@
  *   - src/views/admin/Prices.vue (.card, .card-header)
  *   - src/views/admin/Settings.vue (.card, .card-header, .card-title, .card-body, .card-footer)
  *   - src/views/user/billing.vue (.card, .card-header, .card-title)
- *   - src/components/billing/OnlinePayCard.vue (.card, .card-header, .card-title, .card-sub, .card-body)
  *   - src/components/billing/RedeemCard.vue (.card, .card-header, .card-title, .card-sub, .card-body)
- *   - src/components/billing/OrderTable.vue (.card-body, .card-footer)
  *   - src/components/shared/TransactionTable.vue (.card-body, .card-footer)
  * ==============================================================================
  */

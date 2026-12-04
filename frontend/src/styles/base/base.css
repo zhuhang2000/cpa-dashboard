@@ -29,9 +29,7 @@
  *     - src/views/admin/Prices.vue (.muted, .faint, .num, .nowrap, .mono)
  *     - src/views/admin/Settings.vue (.mono)
  *     - src/views/user/billing.vue (.muted, .num, .text-danger)
- *     - src/components/billing/OnlinePayCard.vue (.num)
  *     - src/components/billing/RedeemCard.vue (.muted, .mono)
- *     - src/components/billing/OrderTable.vue (.num, .nowrap, .mono)
  *     - src/components/shared/TransactionTable.vue (.text-success, .num, .text-danger, .nowrap, .mono)
  * ==============================================================================
  */

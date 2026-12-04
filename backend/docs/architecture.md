@@ -84,7 +84,7 @@ backend/
 | --- | --- | --- |
 | `accounts.py` | 用户资料、密码、角色与封禁、登录会话；`users` 身份字段和 `sessions` | 邮箱修改、注册规则、登录方式、用户封禁 |
 | `api_keys.py` | 密钥创建、状态、额度、过期、调用计数；`api_keys` | 密钥标签、额度规则、可调用状态 |
-| `billing.py` | 金额转换、余额增减、流水、兑换码、支付订单；`users` 金额字段、`transactions`、`redeem_codes`、`orders` | 新充值渠道、兑换规则、调账 |
+| `billing.py` | 金额转换、余额增减、流水、兑换码；`users` 金额字段、`transactions`、`redeem_codes` | 兑换规则、调账 |
 | `pricing.py` | 模型价格、价格选择、费用计算、模型目录和隐藏；`model_prices`、`seen_models`、隐藏模型设置 | 定价规则、展示模型、价格覆盖 |
 | `usage.py` | 用量入库与去重、同步游标、明细、用户统计和运营报表；`usage_logs`、游标设置 | 新统计维度、导出字段、用量事件处理 |
 | `settings.py` | 管理后台允许修改的设置及缓存；运行时设置记录 | 注册开关、价格折扣 |
@@ -114,7 +114,6 @@ accounts、billing、pricing、settings → core / integrations（按需）
 | 需求 | 主要修改位置 | 一起检查 |
 | --- | --- | --- |
 | 用户增加一个资料字段 | `core/db.py` 增加迁移；`services/accounts.py` 读写；`api/accounts.py` 输出 | 注册、资料更新、管理员用户列表、旧数据库升级 |
-| 增加一种支付平台 | `integrations/` 新适配器；`services/billing.py` 订单与到账；`api/billing.py` 下单/回调 | 签名、金额、重复回调、事务回滚 |
 | 密钥增加新限制 | `services/api_keys.py` 生命周期和统一 `state`；`api/api_keys.py` 参数/输出 | 列表显示与 CPA 同步是否采用同一状态规则 |
 | 增加一个统计图 | `services/usage.py` 查询；`api/usage.py` 返回字段 | 时间边界、空日期、分页或数据范围 |
 | 管理后台增加设置 | `services/settings.py` 可编辑项；必要时补充首次配置生成字段 | 旧配置处理、数据库持久化、缓存刷新 |
