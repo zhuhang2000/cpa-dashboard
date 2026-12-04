@@ -180,6 +180,13 @@ ALTER TABLE users ADD COLUMN last_active_at INTEGER;
 UPDATE users SET last_active_at = last_login_at;
 """
 
+# Model pricing is now a per-model discount on the official CPAMP price; legacy
+# fixed-price rows without a note are dropped and noted rows keep only their note.
+SCHEMA_V9 = """
+ALTER TABLE model_prices ADD COLUMN discount REAL;
+DELETE FROM model_prices WHERE note IS NULL OR TRIM(note) = '';
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -189,6 +196,7 @@ MIGRATIONS = [
     SCHEMA_V6,
     SCHEMA_V7,
     SCHEMA_V8,
+    SCHEMA_V9,
 ]
 
 

@@ -13,9 +13,7 @@ router = APIRouter(tags=["pricing"])
 
 @router.get("/api/prices")
 def list_prices(conn=Depends(get_connection), runtime=Depends(get_runtime)):
-    return pricing.list_prices(
-        conn, runtime.worker.cpamp_prices(), runtime.settings.get, runtime.cfg["currency_symbol"]
-    )
+    return pricing.list_prices(conn, runtime.worker.cpamp_prices(), runtime.cfg["currency_symbol"])
 
 
 # ---- Administrator endpoints ----
@@ -25,7 +23,7 @@ def list_prices(conn=Depends(get_connection), runtime=Depends(get_runtime)):
 def admin_list_prices(
     admin=Depends(require_admin), conn=Depends(get_connection), runtime=Depends(get_runtime)
 ):
-    return pricing.admin_list_prices(conn, runtime.worker.cpamp_prices(), runtime.settings.get)
+    return pricing.admin_list_prices(conn, runtime.worker.cpamp_prices())
 
 
 @router.put("/api/admin/prices")
@@ -35,11 +33,11 @@ def admin_upsert_price(
     return pricing.upsert_price(conn, body)
 
 
-@router.post("/api/admin/prices/delete")
-def admin_delete_price(
+@router.post("/api/admin/prices/discount")
+def admin_set_discounts(
     admin=Depends(require_admin), body=Depends(json_body), conn=Depends(get_connection)
 ):
-    return pricing.delete_price(conn, body)
+    return pricing.set_discounts(conn, body)
 
 
 @router.post("/api/admin/prices/visibility")

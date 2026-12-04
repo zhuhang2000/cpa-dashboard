@@ -186,7 +186,7 @@ class SyncWorker:
             except ValueError as exc:
                 state.update(ok=False, error=str(exc))
                 return
-            book = pricing.build_price_book(conn, self.cpamp_prices(), self.runtime.settings.get)
+            book = pricing.build_price_book(conn, self.cpamp_prices())
             cursor = usage.get_cursor(conn, node.id)
             if cursor is None:
                 first_key_ms = api_keys.first_created_at(conn)

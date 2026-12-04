@@ -17,7 +17,7 @@ DAY_MS = 86400000
 class Price:
     """Per-million-token prices. `tiers` holds (threshold, Price) long-context prices from CPA
     Manager Plus: a request whose input, cache included, exceeds a threshold is priced wholly at
-    the highest such tier. Administrator overrides and the default price have none."""
+    the highest such tier."""
 
     __slots__ = ("input", "output", "cache_read", "cache_write", "tiers")
 
@@ -80,14 +80,13 @@ def _model_candidates(model):
 
 
 class PriceBook:
-    """Resolve selling prices: admin override > external price x discount > default."""
+    """Resolve selling prices from official CPAMP prices and optional per-model discounts."""
 
-    def __init__(self, overrides, cpamp_prices, discount, default_price, use_cpamp=True):
-        self.overrides = overrides
-        self.cpamp = cpamp_prices if use_cpamp else {}
+    def __init__(self, discounts, cpamp_prices):
+        self.discounts = discounts
+        self.discounts_lower = {k.lower(): v for k, v in discounts.items()}
+        self.cpamp = cpamp_prices
         self.cpamp_lower = {k.lower(): v for k, v in self.cpamp.items()}
-        self.discount = discount
-        self.default = default_price
 
     def cpamp_price(self, model):
         """Return the official price before the discount, or None."""
@@ -97,55 +96,52 @@ class PriceBook:
                 return price
         return None
 
+    def model_discount(self, model):
+        """Return the active per-model discount ratio (< 1), or None for full official price."""
+        for name in _model_candidates(model):
+            value = self.discounts.get(name)
+            if value is None:
+                value = self.discounts_lower.get(name.lower())
+            if value is not None:
+                return value if value < 1 else None
+        return None
+
     def resolve(self, model):
-        """Return (Price or None, source), with source override/cpamp/default/none."""
-        override = self.overrides.get(model)
-        if override is not None:
-            return override, "override"
+        """Return (Price or None, source), with source discount/cpamp/none."""
         price = self.cpamp_price(model)
         if price is not None:
-            return price.scaled(self.discount), "cpamp"
-        if self.default is not None:
-            return self.default, "default"
+            discount = self.model_discount(model)
+            if discount is not None:
+                return price.scaled(discount), "discount"
+            return price, "cpamp"
         return None, "none"
 
 
-def load_overrides(conn):
-    overrides = {}
-    for row in conn.execute("SELECT * FROM model_prices"):
-        overrides[row["model"]] = Price(
-            row["input_price"],
-            row["output_price"],
-            row["cache_read_price"],
-            row["cache_write_price"],
+def load_discounts(conn):
+    return {
+        row["model"]: row["discount"]
+        for row in conn.execute(
+            "SELECT model, discount FROM model_prices WHERE discount IS NOT NULL"
         )
-    return overrides
+    }
 
 
-def build_price_book(conn, cpamp_prices, setting):
-    default_in = setting("default_input_price")
-    default_out = setting("default_output_price")
-    default = Price(default_in, default_out) if (default_in > 0 or default_out > 0) else None
-    return PriceBook(
-        load_overrides(conn),
-        cpamp_prices,
-        setting("cpamp_price_discount"),
-        default,
-        use_cpamp=setting("use_cpamp_prices"),
-    )
+def build_price_book(conn, cpamp_prices):
+    return PriceBook(load_discounts(conn), cpamp_prices)
 
 
 # ---- User operations ----
 
 
-def list_prices(conn, cpamp_prices, setting, currency_symbol):
-    book = build_price_book(conn, cpamp_prices, setting)
+def list_prices(conn, cpamp_prices, currency_symbol):
+    book = build_price_book(conn, cpamp_prices)
     notes = {
-        row["model"]: row["note"] for row in conn.execute("SELECT model, note FROM model_prices")
+        row["model"]: row["note"]
+        for row in conn.execute("SELECT model, note FROM model_prices WHERE note IS NOT NULL")
     }
     hidden = set(get_setting(conn, "hidden_models", []) or [])
     since = now_ms() - 30 * DAY_MS
-    models = set(notes) | set(cpamp_prices)
+    models = set(cpamp_prices)
     models.update(
         row[0]
         for row in conn.execute(
@@ -159,48 +155,44 @@ def list_prices(conn, cpamp_prices, setting, currency_symbol):
         price, source = book.resolve(model)
         if price is None:
             continue
+        official = book.cpamp_price(model)
+        discount = book.model_discount(model) if source == "discount" else None
         item = price.as_dict()
         item.update(
             model=model,
             note=notes.get(model) or "",
             source=source,
+            discount=discount,
             # The page shows this struck through next to the discounted price.
-            official=book.cpamp_price(model).as_dict() if source == "cpamp" else None,
+            official=official.as_dict() if source == "discount" and official is not None else None,
         )
         items.append(item)
-    return {"items": items, "discount": book.discount, "currency_symbol": currency_symbol}
+    return {"items": items, "currency_symbol": currency_symbol}
 
 
 # ---- Administrator operations ----
 
 
-def admin_list_prices(conn, cpamp_prices, setting):
-    book = build_price_book(conn, cpamp_prices, setting)
-    reference = PriceBook({}, cpamp_prices, 1.0, None)
-    overrides = {r["model"]: r for r in conn.execute("SELECT * FROM model_prices")}
+def admin_list_prices(conn, cpamp_prices):
+    book = build_price_book(conn, cpamp_prices)
+    rows = {r["model"]: r for r in conn.execute("SELECT model, discount, note FROM model_prices")}
     seen = {r["model"]: r for r in conn.execute("SELECT * FROM seen_models")}
     hidden = set(get_setting(conn, "hidden_models", []) or [])
     items = []
-    for model in sorted(set(overrides) | set(seen) | set(cpamp_prices), key=str.lower):
+    for model in sorted(set(seen) | set(cpamp_prices), key=str.lower):
         price, source = book.resolve(model)
-        ref = reference.cpamp_price(model)
-        override = overrides.get(model)
+        ref = book.cpamp_price(model)
+        row = rows.get(model)
         usage = seen.get(model)
+        discount = book.model_discount(model) if source == "discount" else None
         items.append(
             {
                 "model": model,
                 "source": source,
                 "price": price.as_dict() if price else None,
                 "cpamp": ref.as_dict() if ref else None,
-                "override": None
-                if override is None
-                else {
-                    "input": override["input_price"],
-                    "output": override["output_price"],
-                    "cache_read": override["cache_read_price"],
-                    "cache_write": override["cache_write_price"],
-                    "note": override["note"] or "",
-                },
+                "discount": discount,
+                "note": (row["note"] or "") if row is not None else "",
                 "hidden": model in hidden,
                 "last_seen_ms": usage["last_seen_ms"] if usage else None,
                 "calls": usage["calls"] if usage else 0,
@@ -211,29 +203,56 @@ def admin_list_prices(conn, cpamp_prices, setting):
 
 def upsert_price(conn, data):
     model = data["model"]
-    values = (
-        data["input"],
-        data["output"],
-        data.get("cache_read"),
-        data.get("cache_write"),
-        data.get("note"),
-    )
+    discount = data.get("discount")
+    note = data.get("note") or None
+    now = now_ms()
     with transaction(conn):
-        conn.execute(
-            "INSERT OR IGNORE INTO model_prices (model, updated_at) VALUES (?, ?)",
-            (model, now_ms()),
-        )
-        conn.execute(
-            "UPDATE model_prices SET input_price = ?, output_price = ?, cache_read_price = ?, "
-            "cache_write_price = ?, note = ?, updated_at = ? WHERE model = ?",
-            values + (now_ms(), model),
-        )
+        if discount is None and note is None:
+            conn.execute("DELETE FROM model_prices WHERE model = ?", (model,))
+        else:
+            conn.execute(
+                "INSERT INTO model_prices "
+                "(model, input_price, output_price, cache_read_price, cache_write_price, "
+                "discount, note, updated_at) VALUES (?, 0, 0, NULL, NULL, ?, ?, ?) "
+                "ON CONFLICT(model) DO UPDATE SET input_price = 0, output_price = 0, "
+                "cache_read_price = NULL, cache_write_price = NULL, "
+                "discount = excluded.discount, note = excluded.note, "
+                "updated_at = excluded.updated_at",
+                (model, discount, note, now),
+            )
     return {"ok": True}
 
 
-def delete_price(conn, data):
-    conn.execute("DELETE FROM model_prices WHERE model = ?", (data["model"],))
-    return {"ok": True}
+def set_discounts(conn, data):
+    models = list(dict.fromkeys(data.get("models") or []))
+    if not models:
+        return {"updated": 0}
+    discount = data.get("discount")
+    now = now_ms()
+    with transaction(conn):
+        if discount is None:
+            placeholders = ", ".join("?" * len(models))
+            conn.execute(
+                f"UPDATE model_prices SET discount = NULL, updated_at = ? "
+                f"WHERE model IN ({placeholders})",
+                [now, *models],
+            )
+            conn.execute(
+                f"DELETE FROM model_prices WHERE model IN ({placeholders}) "
+                "AND discount IS NULL AND (note IS NULL OR note = '')",
+                models,
+            )
+        else:
+            conn.executemany(
+                "INSERT INTO model_prices "
+                "(model, input_price, output_price, cache_read_price, cache_write_price, "
+                "discount, updated_at) VALUES (?, 0, 0, NULL, NULL, ?, ?) "
+                "ON CONFLICT(model) DO UPDATE SET input_price = 0, output_price = 0, "
+                "cache_read_price = NULL, cache_write_price = NULL, "
+                "discount = excluded.discount, updated_at = excluded.updated_at",
+                [(model, discount, now) for model in models],
+            )
+    return {"updated": len(models)}
 
 
 def set_visibility(conn, data):

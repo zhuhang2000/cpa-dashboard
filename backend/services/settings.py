@@ -9,10 +9,6 @@ EDITABLE_SETTINGS = {
     "site_name": (str, ("site_name",)),
     "public_api_base": (str, ("public_api_base",)),
     "allow_register": (bool, ("allow_register",)),
-    "use_cpamp_prices": (bool, ("pricing", "use_cpamp_prices")),
-    "cpamp_price_discount": (float, ("pricing", "cpamp_price_discount")),
-    "default_input_price": (float, ("pricing", "default_input_price")),
-    "default_output_price": (float, ("pricing", "default_output_price")),
 }
 
 

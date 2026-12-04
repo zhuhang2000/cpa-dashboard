@@ -46,9 +46,7 @@ def admin_get_settings(runtime=Depends(get_runtime)):
 
 @router.put("/api/admin/settings", dependencies=[Depends(require_admin)])
 def admin_put_settings(data: dict = Depends(json_body), runtime=Depends(get_runtime)):
-    result = runtime.settings.update(data)
-    runtime.worker.invalidate_prices()
-    return {"settings": result}
+    return {"settings": runtime.settings.update(data)}
 
 
 @router.post("/api/admin/sync", dependencies=[Depends(require_admin)])
