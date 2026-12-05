@@ -3,8 +3,9 @@
 import pytest
 
 from core.errors import ApiError
+from core.security import RateLimiter
 from integrations.router import RouterError
-from services import routing
+from services import accounts, api_keys, routing
 
 NODES = ["node1", "node2"]
 
@@ -14,20 +15,21 @@ class FakeRouter:
 
     configured = True
 
-    def __init__(self, config=None):
+    def __init__(self, config=None, binding_hashes=None):
         self.config = config
+        self.binding_hashes = binding_hashes
         self.pushes = []
         self.reachable = True
         self.refuse = False
 
     def _live(self):
-        return {
-            "config": self.config,
-            "nodes": [
-                {"id": "node1", "users": 2, "inflight": 1, "today": 30, "down": False},
-                {"id": "node2", "users": 1, "inflight": 0, "today": 9, "down": True},
-            ],
-        }
+        nodes = [
+            {"id": "node1", "users": 2, "inflight": 1, "today": 30, "down": False},
+            {"id": "node2", "users": 1, "inflight": 0, "today": 9, "down": True},
+        ]
+        for node in nodes:
+            node["binding_hashes"] = list((self.binding_hashes or {}).get(node["id"], ()))
+        return {"config": self.config, "nodes": nodes}
 
     def status(self):
         if not self.reachable:
@@ -174,3 +176,42 @@ def test_overview_only_names_the_nodes_with_sync_problems(admin_client):
     assert "nodes" not in overview
     # The test runtime has no CPA management key, so node1 cannot receive keys.
     assert overview["sync_issues"] == ["node1"]
+
+
+def test_routing_page_resolves_usernames_from_binding_hashes(admin_client, runtime, conn):
+    limiter = RateLimiter()
+    bob = accounts.register(
+        conn, {"username": "bob", "password": "bob-password"}, "127.0.0.1", limiter, True, 7
+    )[0]
+    alice = accounts.register(
+        conn, {"username": "alice", "password": "alice-password"}, "127.0.0.1", limiter, True, 7
+    )[0]
+    k_alice_1 = api_keys.create(conn, runtime.cfg, alice["id"], {"name": "a1"})
+    k_alice_2 = api_keys.create(conn, runtime.cfg, alice["id"], {"name": "a2"})
+    k_bob_deleted = api_keys.create(conn, runtime.cfg, bob["id"], {"name": "b1"})
+    api_keys.soft_delete(conn, k_bob_deleted["id"])
+    conn.commit()
+
+    owners = api_keys.alias_owners(conn)
+    assert owners
+    assert all("key" not in row.keys() for row in owners)
+
+    runtime.router = FakeRouter(
+        config="on;node1=1;node2=1",
+        binding_hashes={
+            "node1": [
+                k_alice_1["key_hash"],
+                k_alice_2["key_hash"],
+                k_bob_deleted["key_hash"],
+                "0" * 64,
+            ],
+            "node2": [],
+        },
+    )
+    page = admin_client.get("/api/admin/routing").json()
+    node1 = page["nginx"]["nodes"]["node1"]
+    node2 = page["nginx"]["nodes"]["node2"]
+    assert "binding_hashes" not in node1
+    assert "binding_hashes" not in node2
+    assert node1["usernames"] == ["alice", "bob"]
+    assert node2["usernames"] == []
