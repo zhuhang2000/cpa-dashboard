@@ -80,7 +80,7 @@
           </label>
           <div class="field-hint">
             <template v-if="form.enabled">
-              新用户分给“活跃用户数 ÷ 容量比例”最低的节点；同一个 API Key 10 分钟内固定在一个节点上。
+              新密钥分给“已绑定密钥数 ÷ 容量比例”最低的节点。每次使用密钥都会续期 10 分钟。
             </template>
             <template v-else>关闭时所有请求都走 {{ firstNode }}，{{ firstNode }} 连不上时才转给备用节点。</template>
           </div>
@@ -93,7 +93,7 @@
                 <th>参与分流</th>
                 <th>容量比例</th>
                 <th class="right">新用户占比</th>
-                <th class="right">活跃用户</th>
+                <th>当前绑定用户</th>
                 <th class="right">处理中</th>
                 <th class="right">今日请求</th>
               </tr>
@@ -126,7 +126,9 @@
                   />
                 </td>
                 <td class="right num">{{ share(node) }}</td>
-                <td class="right num">{{ stat(node.id, 'users') }}</td>
+                <td class="bound-users">
+                  {{ live(node.id) ? live(node.id).usernames.join('、') || '暂无' : '—' }}
+                </td>
                 <td class="right num">{{ stat(node.id, 'inflight') }}</td>
                 <td class="right num">{{ stat(node.id, 'today') }}</td>
               </tr>
@@ -315,6 +317,11 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <style scoped>
+.bound-users {
+  max-width: 24em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .capacity {
   width: 96px;
 }
