@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import get_connection, get_runtime, json_body, require_admin
 from integrations.router import RouterError
-from services import routing
+from services import api_keys, routing
 
 router = APIRouter(tags=["routing"])
 
@@ -24,20 +24,28 @@ def _view(conn, runtime, live=None):
         "last_sync_at": state["last_sync_at"],
         "sync_interval_seconds": runtime.cfg["cpamp"]["sync_interval_seconds"],
     }
-    if client.configured:
-        if live is None:
-            try:
-                live = client.status()
-            except RouterError as exc:
-                nginx["error"] = str(exc)
-        if live is not None:
-            nginx["applied"] = live.get("config") == routing.serialize(settings)
-            nginx["nodes"] = {item.get("id"): item for item in live["nodes"]}
-            # nginx holds the saved settings, so an error from an earlier round is stale.
-            # Otherwise keep it: a refused push (HTTP 400) explains why they differ.
-            if nginx["applied"]:
-                nginx["error"] = None
-    return {"routing": settings, "nginx": nginx, "nodes": runtime.worker.status()}
+    view = {"routing": settings, "nginx": nginx, "nodes": runtime.worker.status()}
+    if not client.configured:
+        return view
+    if live is None:
+        try:
+            live = client.status()
+        except RouterError as exc:
+            nginx["error"] = str(exc)
+            return view
+
+    nginx["applied"] = live.get("config") == routing.serialize(settings)
+    # nginx holds the saved settings, so an error from an earlier round is stale.
+    # Otherwise keep it: a refused push (HTTP 400) explains why they differ.
+    if nginx["applied"]:
+        nginx["error"] = None
+
+    owners = {row["key_hash"]: row["username"] for row in api_keys.alias_owners(conn)}
+    for node in live["nodes"]:
+        hashes = node.pop("binding_hashes", ())
+        node["usernames"] = sorted({owners[h] for h in hashes if h in owners})
+        nginx["nodes"][node["id"]] = node
+    return view
 
 
 # ---- Administrator endpoints ----
