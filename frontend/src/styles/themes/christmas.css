@@ -5,7 +5,7 @@
  * 职责描述:
  *   集中定义圣诞主题（:root[data-theme='christmas']）的令牌、框架与组件装饰覆写：
  *   - 全局设计令牌（暖雪白底色、深松绿侧栏色、冬青红与香槟金、语义色及阴影）
- *   - 深松绿侧边栏、冬青红宝石 Logo、品牌栏冬青徽记与导航选中态
+ *   - 深松绿侧边栏、冬青红宝石 Logo 与导航选中态
  *   - 顶栏顶部松绿-哑金-冬青红织带细线
  *   - 雾绿表头、行悬浮底色与表格上方冬青红果金星静态饰带（含移动端 14px 适配）
  * ==============================================================================
@@ -65,16 +65,6 @@
 :root[data-theme='christmas'] .sidebar .brand {
   color: #faf7f0;
   border-bottom-color: rgba(235, 216, 178, 0.14);
-}
-
-:root[data-theme='christmas'] .sidebar .brand::after {
-  content: '';
-  flex: none;
-  margin-left: auto;
-  width: 22px;
-  height: 22px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none'%3E%3Cpath d='M4 15.5c1.5-4.2 5.3-6.5 9.8-6.2-.4 4.3-3.1 7.3-7.6 7.7-.8.1-1.6-.5-2.2-1.5Z' fill='%23257a57'/%3E%3Cpath d='M3 10.2c3.2-1.8 6.8-1.4 9.5 1.1-2.8 2.2-6.2 2.4-9.1.4-.4-.4-.6-1-.4-1.5Z' fill='%231c6346'/%3E%3Ccircle cx='12.2' cy='14.2' r='2.3' fill='%23e03e52'/%3E%3Ccircle cx='11.6' cy='13.5' r='.6' fill='%23ffdbe0'/%3E%3Ccircle cx='15.2' cy='11.8' r='2' fill='%23c83244'/%3E%3Ccircle cx='14.7' cy='11.2' r='.5' fill='%23ffdbe0'/%3E%3Cpath d='m17.5 3.2.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8Z' fill='%23e8c06e'/%3E%3C/svg%3E")
-    no-repeat center / contain;
 }
 
 :root[data-theme='christmas'] .sidebar .brand-logo {
