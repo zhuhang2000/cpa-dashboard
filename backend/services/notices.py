@@ -17,6 +17,14 @@ def _public(row):
     }
 
 
+def _require_version(conn, notice_id, version):
+    row = conn.execute("SELECT version FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
+        raise ApiError(404, "公告不存在")
+    if version != row["version"]:
+        raise ApiError(409, "公告已更新，请返回列表重新打开")
+
+
 # ---- User operations ----
 
 
@@ -39,11 +47,7 @@ def record_notice_read(conn, notice_id, user, version):
     if type(version) is not int or version < 1:
         raise ApiError(400, "公告版本无效")
     with transaction(conn):
-        row = conn.execute("SELECT version FROM notices WHERE id = ?", (notice_id,)).fetchone()
-        if row is None:
-            raise ApiError(404, "公告不存在")
-        if version != row["version"]:
-            raise ApiError(409, "公告已更新，请返回列表重新打开")
+        _require_version(conn, notice_id, version)
         conn.execute(
             "INSERT INTO notice_reads (notice_id, notice_version, user_id, first_read_at) "
             "VALUES (?, ?, ?, ?) ON CONFLICT(notice_id, notice_version, user_id) DO NOTHING",
@@ -59,6 +63,17 @@ def record_notice_read(conn, notice_id, user, version):
 
 
 # ---- Administrator operations ----
+
+
+def list_notice_readers(conn, notice_id, version):
+    _require_version(conn, notice_id, version)
+    rows = conn.execute(
+        "SELECT u.username, r.first_read_at FROM notice_reads r "
+        "JOIN users u ON u.id = r.user_id WHERE r.notice_id = ? AND r.notice_version = ? "
+        "ORDER BY r.first_read_at DESC, r.user_id",
+        (notice_id, version),
+    )
+    return {"items": [dict(row) for row in rows]}
 
 
 def _get(conn, notice_id):

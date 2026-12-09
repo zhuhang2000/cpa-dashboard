@@ -29,6 +29,11 @@ def record_notice_read(
 # ---- Administrator endpoints ----
 
 
+@router.get("/api/admin/notices/{notice_id}/readers", dependencies=[Depends(require_admin)])
+def admin_list_notice_readers(notice_id: int, version: int, conn=Depends(get_connection)):
+    return notices.list_notice_readers(conn, notice_id, version)
+
+
 @router.post("/api/admin/notices")
 def admin_create_notice(
     admin=Depends(require_admin), body=Depends(json_body), conn=Depends(get_connection)

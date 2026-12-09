@@ -54,6 +54,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/api/admin/settings"),
     ("GET", "/api/notices"),
     ("POST", "/api/notices/{notice_id}/read"),
+    ("GET", "/api/admin/notices/{notice_id}/readers"),
     ("POST", "/api/admin/notices"),
     ("PUT", "/api/admin/notices/{notice_id}"),
     ("DELETE", "/api/admin/notices/{notice_id}"),
@@ -289,6 +290,13 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
         assert result == {"ok": True}
     result, _ = call(admin, "POST", read_path, route=read_route, json={"version": 1})
     assert result == {"ok": True, "read_count": 2}
+    readers_path = f"/api/admin/notices/{notice['id']}/readers"
+    readers_route = "/api/admin/notices/{notice_id}/readers"
+    call(user, "GET", readers_path, route=readers_route, expected=403, params={"version": 1})
+    readers, _ = call(admin, "GET", readers_path, route=readers_route, params={"version": 1})
+    assert {r["username"] for r in readers["items"]} == {"scenario-admin", "scenario-user"}
+    assert len(readers["items"]) == 2
+    assert all(r["first_read_at"] >= notice["created_at"] for r in readers["items"])
     notice_route = "/api/admin/notices/{notice_id}"
     edited, _ = call(
         admin,
@@ -302,6 +310,9 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     listed_notices, _ = call(user, "GET", "/api/notices")
     assert [item["content"] for item in listed_notices["items"]] == ["系统维护通知（时间已调整）"]
     assert listed_notices["items"][0]["is_read"] is False
+    call(admin, "GET", readers_path, route=readers_route, expected=409, params={"version": 1})
+    readers, _ = call(admin, "GET", readers_path, route=readers_route, params={"version": 2})
+    assert readers["items"] == []
     call(user, "POST", read_path, route=read_route, expected=409, json={"version": 1})
     result, _ = call(admin, "POST", read_path, route=read_route, json={"version": 2})
     assert result["read_count"] == 1
@@ -564,7 +575,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 49
+    assert len(EXPECTED_ROUTES) == 50
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
