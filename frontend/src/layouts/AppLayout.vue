@@ -39,9 +39,9 @@
             :title="christmasLabel"
             :aria-label="christmasLabel"
             :aria-pressed="isChristmas"
-            @click="toggleChristmas"
+            @click="onChristmasClick"
           >
-            <Icon name="christmas-tree" :size="19" :stroke="1.85" />
+            <Icon name="christmas-bell" :size="19" :stroke="1.75" />
           </button>
           <div class="dropdown">
             <button
@@ -138,68 +138,87 @@ async function doLogout() {
   await logout()
   router.replace('/login')
 }
+
+function onChristmasClick(e) {
+  toggleChristmas()
+  if (e.detail > 0) e.currentTarget?.blur()
+}
 </script>
 
 <style scoped>
-/* Topbar Christmas tree + bell toggle button */
+/* Topbar Christmas jingle-bell toggle button: frameless in all states */
+.christmas-btn,
 .christmas-btn[aria-pressed='true'] {
-  --btn-color: var(--accent);
-  --btn-bg: var(--accent-soft);
-  --btn-border: color-mix(in oklab, var(--accent) 28%, transparent);
-  --btn-hover-bg: color-mix(in oklab, var(--accent) 16%, var(--surface));
-  --btn-hover-border: color-mix(in oklab, var(--accent) 42%, transparent);
-  --btn-active-bg: color-mix(in oklab, var(--accent) 24%, var(--surface));
+  --btn-bg: transparent;
+  --btn-border: transparent;
+  --btn-shadow: none;
+  --btn-hover-bg: transparent;
+  --btn-hover-border: transparent;
+  --btn-active-bg: transparent;
+  --btn-active-border: transparent;
+  border-radius: 50%;
 }
 
-.christmas-btn :deep(.xmas-tree),
-.christmas-btn :deep(.xmas-trunk),
 .christmas-btn :deep(.xmas-bell),
-.christmas-btn :deep(.xmas-clapper) {
+.christmas-btn :deep(.xmas-clapper),
+.christmas-btn :deep(.xmas-bow),
+.christmas-btn :deep(.xmas-knot) {
   transition:
     fill 0.2s ease,
     stroke 0.2s ease;
 }
 
-.christmas-btn :deep(.xmas-tie) {
-  fill: currentColor;
-  transition: fill 0.2s ease;
-}
-
-.christmas-btn:hover :deep(.xmas-tree),
-.christmas-btn[aria-pressed='true'] :deep(.xmas-tree) {
-  stroke: #166546;
-  fill: rgba(22, 101, 70, 0.18);
-}
-
-.christmas-btn:hover :deep(.xmas-trunk),
-.christmas-btn[aria-pressed='true'] :deep(.xmas-trunk) {
-  stroke: #7c5329;
+.christmas-btn :deep(.xmas-bell-shine) {
+  stroke: transparent;
+  transition: stroke 0.2s ease;
 }
 
 .christmas-btn:hover :deep(.xmas-bell),
 .christmas-btn[aria-pressed='true'] :deep(.xmas-bell) {
-  stroke: #b7791f;
-  fill: #f3c45a;
+  stroke: #a66510;
+  fill: #f7c652;
+}
+
+.christmas-btn:hover :deep(.xmas-bell-shine),
+.christmas-btn[aria-pressed='true'] :deep(.xmas-bell-shine) {
+  stroke: #fffbeb;
 }
 
 .christmas-btn:hover :deep(.xmas-clapper),
 .christmas-btn[aria-pressed='true'] :deep(.xmas-clapper) {
-  stroke: #b7791f;
-  fill: #b7791f;
+  stroke: #9a5c0d;
+  fill: #d99626;
 }
 
-.christmas-btn:hover :deep(.xmas-tie),
-.christmas-btn[aria-pressed='true'] :deep(.xmas-tie) {
-  fill: #c83244;
+.christmas-btn:hover :deep(.xmas-bow),
+.christmas-btn[aria-pressed='true'] :deep(.xmas-bow) {
+  stroke: #b51f32;
+  fill: #eb4055;
+}
+
+.christmas-btn:hover :deep(.xmas-knot),
+.christmas-btn[aria-pressed='true'] :deep(.xmas-knot) {
+  stroke: #9e192a;
+  fill: #d1283c;
+}
+
+:root[data-theme='dark'] .christmas-btn:hover :deep(.xmas-bell),
+:root[data-theme='dark'] .christmas-btn:hover :deep(.xmas-clapper) {
+  stroke: #d99626;
+}
+
+:root[data-theme='dark'] .christmas-btn:hover :deep(.xmas-bow),
+:root[data-theme='dark'] .christmas-btn:hover :deep(.xmas-knot) {
+  stroke: #f25c6e;
 }
 
 .christmas-btn :deep(.xmas-bell-group) {
-  transform-origin: 18px 12.2px;
+  transform-origin: 12px 3.5px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .christmas-btn:hover :deep(.xmas-bell-group) {
-    animation: xmas-bell-ring 0.55s ease-in-out;
+    animation: xmas-bell-ring 0.6s ease-in-out;
   }
 }
 
@@ -208,14 +227,17 @@ async function doLogout() {
   100% {
     transform: rotate(0deg);
   }
-  25% {
-    transform: rotate(-11deg);
+  22% {
+    transform: rotate(-13deg);
   }
-  55% {
-    transform: rotate(9deg);
+  48% {
+    transform: rotate(11deg);
   }
-  80% {
-    transform: rotate(-4deg);
+  72% {
+    transform: rotate(-6deg);
+  }
+  88% {
+    transform: rotate(3deg);
   }
 }
 </style>
