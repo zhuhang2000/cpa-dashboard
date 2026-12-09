@@ -95,3 +95,23 @@
     font-size: 15px;
   }
 }
+
+@media (max-width: 380px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .topbar-right {
+    gap: 2px;
+  }
+  .topbar-right .balance-pill {
+    padding: 0 6px;
+  }
+  .topbar .btn-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .topbar .user-btn {
+    padding: 0 2px;
+  }
+}

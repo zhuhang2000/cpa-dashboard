@@ -98,5 +98,7 @@ const paths = {
   box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
   archive:
     '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  'christmas-tree':
+    '<path class="xmas-trunk" d="M8.8 18.8v2.6h2.8v-2.6"/><path class="xmas-tree" d="M10.2 2.4 15.2 8.2h-2.6l5.2 4h-5.4l1.2 6.6H2.8l3.6-5.2H3.8l4.1-5.4H5.4Z"/><g class="xmas-bell-group"><path class="xmas-bell" d="M18 13.6c-1.55 0-2.45 1.05-2.45 2.65 0 1.15-.55 1.85-.85 2.35h6.6c-.3-.5-.85-1.2-.85-2.35 0-1.6-.9-2.65-2.45-2.65Z"/><path class="xmas-clapper" d="M17 18.6a1.05 1.05 0 0 0 2 0"/><circle class="xmas-tie" cx="18" cy="12.3" r="1.35" stroke="none"/></g>',
 }
 </script>
