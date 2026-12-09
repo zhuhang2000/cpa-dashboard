@@ -169,6 +169,24 @@ ruff check backend && ruff format --check backend
 cd frontend && npm run lint
 ```
 
+### 本地测试账号
+
+本地开发数据库 `backend/data-dev/portal.sqlite` 中已预置以下测试账号：
+
+| 用户名  | 密码        | 角色    | 说明                           |
+| :------ | :---------- | :------ | :----------------------------- |
+| `admin` | `admin123`  | `admin` | 超级管理员                     |
+| `test1` | `test123`   | `user`  | 普通测试用户                   |
+| `test2` | `test123`   | `user`  | 普通测试用户                   |
+
+如需带模拟余额、密钥和 30 天调用记录的演示账号，可在 `backend/` 目录下运行：
+
+```bash
+.venv/bin/python tools/devstack.py seed-demo
+```
+
+执行后会创建演示账号 `demo`（密码 `demo12345`，初始余额 `200`、2 个 API Key 及 30 天模拟调用记录）。
+
 ---
 
 ## 关键注意事项
