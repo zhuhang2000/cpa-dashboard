@@ -53,6 +53,7 @@ EXPECTED_ROUTES = {
     ("GET", "/api/admin/settings"),
     ("PUT", "/api/admin/settings"),
     ("GET", "/api/notices"),
+    ("POST", "/api/notices/{notice_id}/read"),
     ("POST", "/api/admin/notices"),
     ("PUT", "/api/admin/notices/{notice_id}"),
     ("DELETE", "/api/admin/notices/{notice_id}"),
@@ -278,6 +279,16 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     call(user, "POST", "/api/admin/notices", expected=403, json={"content": "not an admin"})
     published, _ = call(admin, "POST", "/api/admin/notices", json={"content": "系统维护通知"})
     notice = published["notice"]
+    read_path = f"/api/notices/{notice['id']}/read"
+    read_route = "/api/notices/{notice_id}/read"
+    assert notice["version"] == 1
+    initial, _ = call(admin, "GET", "/api/notices")
+    assert initial["items"][0]["is_read"] is False
+    for _ in range(2):
+        result, _ = call(user, "POST", read_path, route=read_route, json={"version": 1})
+        assert result == {"ok": True}
+    result, _ = call(admin, "POST", read_path, route=read_route, json={"version": 1})
+    assert result == {"ok": True, "read_count": 2}
     notice_route = "/api/admin/notices/{notice_id}"
     edited, _ = call(
         admin,
@@ -287,11 +298,15 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
         json={"content": "系统维护通知（时间已调整）"},
     )
     assert edited["notice"]["created_at"] == notice["created_at"]
+    assert edited["notice"]["version"] == 2
     listed_notices, _ = call(user, "GET", "/api/notices")
     assert [item["content"] for item in listed_notices["items"]] == ["系统维护通知（时间已调整）"]
-    # Users are alerted to newly published notices, not to edits of existing ones.
+    assert listed_notices["items"][0]["is_read"] is False
+    call(user, "POST", read_path, route=read_route, expected=409, json={"version": 1})
+    result, _ = call(admin, "POST", read_path, route=read_route, json={"version": 2})
+    assert result["read_count"] == 1
     status, _ = call(user, "GET", "/api/status")
-    assert status["notice_latest_at"] == notice["created_at"]
+    assert status["notice_latest_at"] == edited["notice"]["updated_at"]
     call(admin, "DELETE", f"/api/admin/notices/{notice['id']}", route=notice_route)
     listed_notices, _ = call(user, "GET", "/api/notices")
     assert listed_notices["items"] == []
@@ -549,7 +564,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 48
+    assert len(EXPECTED_ROUTES) == 49
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39

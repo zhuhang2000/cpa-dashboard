@@ -187,6 +187,18 @@ ALTER TABLE model_prices ADD COLUMN discount REAL;
 DELETE FROM model_prices WHERE note IS NULL OR TRIM(note) = '';
 """
 
+SCHEMA_V10 = """
+ALTER TABLE notices ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+CREATE INDEX idx_notices_updated ON notices(updated_at);
+CREATE TABLE notice_reads (
+    notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+    notice_version INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    first_read_at INTEGER NOT NULL,
+    PRIMARY KEY (notice_id, notice_version, user_id)
+);
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -197,6 +209,7 @@ MIGRATIONS = [
     SCHEMA_V7,
     SCHEMA_V8,
     SCHEMA_V9,
+    SCHEMA_V10,
 ]
 
 

@@ -11,9 +11,19 @@ router = APIRouter(tags=["notices"])
 # ---- User endpoints ----
 
 
-@router.get("/api/notices", dependencies=[Depends(require_user)])
-def list_notices(conn=Depends(get_connection)):
-    return notices.list_notices(conn)
+@router.get("/api/notices")
+def list_notices(user=Depends(require_user), conn=Depends(get_connection)):
+    return notices.list_notices(conn, user["id"])
+
+
+@router.post("/api/notices/{notice_id}/read")
+def record_notice_read(
+    notice_id: int,
+    user=Depends(require_user),
+    body=Depends(json_body),
+    conn=Depends(get_connection),
+):
+    return notices.record_notice_read(conn, notice_id, user, body.get("version"))
 
 
 # ---- Administrator endpoints ----
