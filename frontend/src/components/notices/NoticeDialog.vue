@@ -84,7 +84,37 @@
           <Icon name="clock" :size="14" />
           {{ relative(selected.created_at) }} · {{ dateTime(selected.created_at, { seconds: true }) }}
         </span>
-        <span><Icon name="eye" :size="14" />{{ sessionStore.isAdmin ? readCountLabel : '已读' }}</span>
+        <button
+          v-if="sessionStore.isAdmin"
+          type="button"
+          class="link-btn notice-read-toggle"
+          :disabled="readCount === undefined"
+          :aria-expanded="!!readers"
+          title="查看已读用户和阅读时间"
+          @click="toggleReaders"
+        >
+          <Icon name="eye" :size="14" />{{ readCountLabel }}
+        </button>
+        <span v-else><Icon name="eye" :size="14" />已读</span>
+      </div>
+      <div v-if="sessionStore.isAdmin && readers" class="table-wrap notice-readers" aria-label="已读用户">
+        <p v-if="readers.error" class="text-danger" role="alert">{{ readers.error }}</p>
+        <p v-else-if="!readers.items" class="muted" role="status">正在加载已读用户…</p>
+        <p v-else-if="!readers.items.length" class="muted">暂无已读用户</p>
+        <table v-else class="table" aria-label="已读用户">
+          <thead>
+            <tr>
+              <th scope="col">用户名</th>
+              <th scope="col">首次阅读时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="reader in readers.items" :key="reader.username">
+              <td>{{ reader.username }}</td>
+              <td class="num">{{ dateTime(reader.first_read_at, { seconds: true }) }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
       <div class="notice-detail-body">
         <template v-for="(block, i) in detail.blocks" :key="i">
@@ -120,6 +150,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { noticesApi } from '@/api/notices'
 import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
@@ -141,7 +172,12 @@ const composing = ref(false)
 const editingId = ref(null)
 const activeItemId = ref(null)
 const selected = ref(null)
-const readCountLabel = ref('')
+const readCount = ref()
+const readCountLabel = computed(() => {
+  if (readCount.value === undefined) return '正在统计…'
+  return readCount.value === null ? '人数暂不可用' : `${readCount.value} 人已读`
+})
+const readers = ref(null)
 let detailRequest = 0
 const scroller = ref(null)
 const broken = reactive(new Set())
@@ -181,17 +217,36 @@ const detail = computed(() => {
 async function openDetail(notice) {
   const request = ++detailRequest
   selected.value = notice
-  readCountLabel.value = '正在统计…'
+  readers.value = null
+  readCount.value = undefined
   try {
     const result = await props.notices.recordRead(notice)
-    if (request === detailRequest && sessionStore.isAdmin) readCountLabel.value = `${result.read_count} 人已读`
+    if (request === detailRequest && sessionStore.isAdmin) readCount.value = result.read_count
   } catch (e) {
     if (request !== detailRequest || !selected.value) return
-    readCountLabel.value = '人数暂不可用'
+    readCount.value = null
     if (e.status === 404 || e.status === 409) {
       toast.info(e.message)
       await props.notices.load(true)
     }
+  }
+}
+async function toggleReaders() {
+  if (readers.value) {
+    readers.value = null
+    return
+  }
+  const notice = selected.value
+  const panel = reactive({ items: null, error: '' })
+  readers.value = panel
+  try {
+    const { items } = await noticesApi.adminListNoticeReaders(notice.id, notice.version)
+    if (readers.value !== panel || selected.value !== notice) return
+    panel.items = items
+    readCount.value = items.length
+  } catch (e) {
+    panel.error = e.message
+    if (e.status === 404 || e.status === 409) await props.notices.load(true)
   }
 }
 function startCompose() {
@@ -287,10 +342,16 @@ async function saveEdit(id, content) {
   color: var(--muted);
   font-size: 12.5px;
 }
-.notice-detail-meta > span {
+.notice-detail-meta > span,
+.notice-read-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.notice-readers {
+  max-height: 30vh;
+  overflow: auto;
+  margin-top: 12px;
 }
 .notice-detail-body {
   display: flex;
