@@ -50,14 +50,14 @@
         <!-- 帽尖两帧：翘起 / 被风吹垂 -->
         <g class="tip-a">
           <g class="hat" fill="#2f2f2d">
-            <rect x="16" y="5" width="2" height="1" />
+            <rect class="hat-pom" x="16" y="5" width="2" height="1" />
             <rect x="13" y="6" width="4" height="1" />
           </g>
         </g>
         <g class="tip-b">
           <g class="hat" fill="#2f2f2d">
             <rect x="13" y="6" width="5" height="1" />
-            <rect x="17" y="7" width="2" height="1" />
+            <rect class="hat-pom" x="17" y="7" width="2" height="1" />
           </g>
         </g>
         <!-- 扫帚穗两帧 -->
@@ -206,9 +206,11 @@
           <rect x="9" y="8" width="6" height="2" />
           <rect x="8" y="10" width="7" height="1" />
           <rect x="7" y="11" width="10" height="1" />
-          <rect x="3" y="12" width="17" height="1" />
-          <rect x="4" y="13" width="2" height="1" />
-          <rect x="17" y="13" width="2" height="1" />
+          <g class="hat-brim">
+            <rect x="3" y="12" width="17" height="1" />
+            <rect x="4" y="13" width="2" height="1" />
+            <rect x="17" y="13" width="2" height="1" />
+          </g>
         </g>
         <g fill="#d97757">
           <rect x="6" y="14" width="2" height="2" />
@@ -268,6 +270,15 @@
 /* The near-black hat would sink into the dark card; a slate grey still reads as a black hat. */
 :root[data-theme='dark'] .hat {
   fill: #4a4d57;
+}
+:root[data-theme='christmas'] .hat {
+  fill: #c83244;
+}
+:root[data-theme='christmas'] .hat-brim {
+  fill: #f4efe4;
+}
+:root[data-theme='christmas'] .hat-pom {
+  fill: #fffaf0;
 }
 
 /* Whole rider bobs and tilts; hat tip, straw, wings and legs swap between two pixel frames. */

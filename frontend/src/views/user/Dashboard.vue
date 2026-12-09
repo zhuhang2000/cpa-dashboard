@@ -364,4 +364,20 @@ onMounted(() => {
   flex-direction: column;
   gap: 6px;
 }
+:root[data-theme='christmas'] .onboarding {
+  background:
+    radial-gradient(240px 120px at 88% 20%, rgba(200, 155, 72, 0.13), transparent 70%),
+    linear-gradient(120deg, #f1f8f3 0%, #fcf8ef 58%, #ffffff 100%);
+  border-color: #d8e3db;
+}
+:root[data-theme='christmas'] .ext-link {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-color: var(--border);
+}
+:root[data-theme='christmas'] .ext-link:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in oklab, var(--accent) 28%, var(--border));
+}
 </style>

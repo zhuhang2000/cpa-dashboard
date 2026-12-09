@@ -14,14 +14,14 @@
       <!-- 帽尖两帧：翘起 / 被风吹垂 -->
       <g class="tip-a">
         <g class="hat" fill="#2f2f2d">
-          <rect x="14" y="5" width="2" height="1" />
+          <rect class="hat-pom" x="14" y="5" width="2" height="1" />
           <rect x="15" y="6" width="4" height="1" />
         </g>
       </g>
       <g class="tip-b">
         <g class="hat" fill="#2f2f2d">
           <rect x="14" y="6" width="5" height="1" />
-          <rect x="13" y="7" width="2" height="1" />
+          <rect class="hat-pom" x="13" y="7" width="2" height="1" />
         </g>
       </g>
       <!-- 扫帚穗两帧 -->
@@ -189,9 +189,11 @@
         <rect x="17" y="8" width="6" height="2" />
         <rect x="17" y="10" width="7" height="1" />
         <rect x="15" y="11" width="10" height="1" />
-        <rect x="12" y="12" width="17" height="1" />
-        <rect x="26" y="13" width="2" height="1" />
-        <rect x="13" y="13" width="2" height="1" />
+        <g class="hat-brim">
+          <rect x="12" y="12" width="17" height="1" />
+          <rect x="26" y="13" width="2" height="1" />
+          <rect x="13" y="13" width="2" height="1" />
+        </g>
       </g>
       <g fill="#d97757">
         <rect x="24" y="14" width="2" height="2" />
@@ -249,6 +251,15 @@
 /* The near-black hat would sink into a dark card; a slate grey still reads as a black hat (as in ClaudeArt). */
 :root[data-theme='dark'] .hat {
   fill: #4a4d57;
+}
+:root[data-theme='christmas'] .hat {
+  fill: #c83244;
+}
+:root[data-theme='christmas'] .hat-brim {
+  fill: #f4efe4;
+}
+:root[data-theme='christmas'] .hat-pom {
+  fill: #fffaf0;
 }
 
 /* The rider hovers and tilts nose-up as in ClaudeArt, mirrored since it flies right; hat tip, straw and legs
