@@ -1,0 +1,204 @@
+/**
+ * ==============================================================================
+ * 样式模块: 圣诞 · 冬青主题装饰 (Christmas · Holly Theme)
+ * 文件路径: styles/themes/christmas.css
+ * 职责描述:
+ *   集中定义圣诞主题（:root[data-theme='christmas']）的令牌、框架与组件装饰覆写：
+ *   - 全局设计令牌（暖雪白底色、深松绿侧栏色、冬青红与香槟金、语义色及阴影）
+ *   - 深松绿侧边栏、冬青红宝石 Logo、品牌栏冬青徽记与导航选中态
+ *   - 顶栏顶部松绿-哑金-冬青红织带细线
+ *   - 雾绿表头、行悬浮底色与表格上方冬青红果金星静态饰带（含移动端 14px 适配）
+ * ==============================================================================
+ */
+
+/* ---- 设计令牌 ---- */
+:root[data-theme='christmas'] {
+  --bg: #faf9f5;
+  --sidebar-bg: #123829;
+  --surface: #ffffff;
+  --surface-2: #f4f5f2;
+  --surface-3: #eceee9;
+  --border: #e3e7e3;
+  --border-strong: #c8d1cb;
+  --text: #1c3026;
+  --text-2: #354a3f;
+  --muted: #56695f;
+  --faint: #6c7f74;
+  --accent: #166546;
+  --accent-hover: #104e36;
+  --accent-active: #0c3f2b;
+  --accent-soft: #eaf3ed;
+  --accent-text: #14593e;
+  --on-accent: #ffffff;
+  --holly-red: #c83244;
+  --holly-gold: #c89b48;
+  --table-head-bg: #eef4f0;
+  --table-head-border: #d5e1d8;
+  --table-row-hover: #f6faf7;
+  --success: #1f7a4c;
+  --success-soft: #e6f4ec;
+  --danger: #be263a;
+  --danger-hover: #a31f31;
+  --danger-active: #881928;
+  --danger-soft: #fcebec;
+  --warning: #a86808;
+  --warning-soft: #fdf3dc;
+  --info: #236884;
+  --info-soft: #e7f2f7;
+  --chart-1: #166546;
+  --chart-2: #c89b48;
+  --chart-track: #e8ede9;
+  --shadow-sm: 0 1px 2px rgba(18, 56, 41, 0.05);
+  --shadow: 0 1px 3px rgba(18, 56, 41, 0.08), 0 1px 2px rgba(18, 56, 41, 0.04);
+  --shadow-lg: 0 18px 48px rgba(14, 42, 31, 0.16), 0 2px 6px rgba(14, 42, 31, 0.06);
+  color-scheme: light;
+}
+
+/* ---- 主框架：深松绿侧边栏与顶栏织带 ---- */
+:root[data-theme='christmas'] .sidebar {
+  color-scheme: dark;
+  background: linear-gradient(180deg, #143d2c 0%, #123829 55%, #0e2d21 100%);
+  border-right-color: #0d281d;
+  color: #eef3ef;
+}
+
+:root[data-theme='christmas'] .sidebar .brand {
+  color: #faf7f0;
+  border-bottom-color: rgba(235, 216, 178, 0.14);
+}
+
+:root[data-theme='christmas'] .sidebar .brand::after {
+  content: '';
+  flex: none;
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none'%3E%3Cpath d='M4 15.5c1.5-4.2 5.3-6.5 9.8-6.2-.4 4.3-3.1 7.3-7.6 7.7-.8.1-1.6-.5-2.2-1.5Z' fill='%23257a57'/%3E%3Cpath d='M3 10.2c3.2-1.8 6.8-1.4 9.5 1.1-2.8 2.2-6.2 2.4-9.1.4-.4-.4-.6-1-.4-1.5Z' fill='%231c6346'/%3E%3Ccircle cx='12.2' cy='14.2' r='2.3' fill='%23e03e52'/%3E%3Ccircle cx='11.6' cy='13.5' r='.6' fill='%23ffdbe0'/%3E%3Ccircle cx='15.2' cy='11.8' r='2' fill='%23c83244'/%3E%3Ccircle cx='14.7' cy='11.2' r='.5' fill='%23ffdbe0'/%3E%3Cpath d='m17.5 3.2.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8Z' fill='%23e8c06e'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+:root[data-theme='christmas'] .sidebar .brand-logo {
+  background: linear-gradient(135deg, #d6384b, #a32031);
+  color: #fffdf9;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 0 1px rgba(216, 174, 96, 0.36);
+}
+
+:root[data-theme='christmas'] .sidebar .nav-section {
+  color: #9cb5a8;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link {
+  position: relative;
+  color: #d7e4dc;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link svg {
+  color: #b2c8bc;
+  opacity: 0.9;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link:hover {
+  background: rgba(255, 250, 240, 0.08);
+  color: #ffffff;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link:hover svg {
+  color: #ebd094;
+  opacity: 1;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link.router-link-exact-active {
+  background: linear-gradient(90deg, rgba(212, 168, 86, 0.18) 0%, rgba(255, 250, 240, 0.08) 100%);
+  color: #fffdf8;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(212, 168, 86, 0.28);
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link.router-link-exact-active svg {
+  color: #eec570;
+  opacity: 1;
+}
+
+:root[data-theme='christmas'] .sidebar .nav-link.router-link-exact-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #e34255;
+  box-shadow: 0 0 8px rgba(227, 66, 85, 0.45);
+}
+
+:root[data-theme='christmas'] .topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, #166546 0%, #c89b48 32%, #c83244 50%, #c89b48 68%, #166546 100%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+/* ---- 数据表格：雾绿表头与冬青红果金星饰带 ---- */
+:root[data-theme='christmas'] .table th {
+  background: var(--table-head-bg);
+  border-bottom-color: var(--table-head-border);
+  color: #465d50;
+}
+
+:root[data-theme='christmas'] .table tbody tr:hover td {
+  background: var(--table-row-hover);
+}
+
+:root[data-theme='christmas'] .table-wrap:has(> .table)::before {
+  content: '';
+  display: block;
+  position: sticky;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  pointer-events: none;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='20' viewBox='0 0 56 20' fill='none'%3E%3Cpath d='M3 10.5C9 7.8 17 7.6 25 10' stroke='%23104c36' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M7 7.2 3.5 10.4 8 11.2M12.5 6.4 8.5 10 13.5 11M18 6.8 14 10 18.8 11.2' stroke='%23166546' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M25 9.8c3.6-4.2 9.4-5.3 14.8-3-2.6 4.4-7.8 6.4-13.4 4.8-.7-.2-1.1-.9-1.4-1.8Z' fill='%23166546'/%3E%3Cpath d='M26.2 10.4c3.8-.8 7.6-.8 11.4-.2' stroke='%23338d68' stroke-width='.9' stroke-linecap='round'/%3E%3Cpath d='M24.5 11.4c4.2 3.4 9.8 3.8 14.5 1.2-3.1-3.6-7.9-4.7-13.1-2.8-.7.3-1.1.9-1.4 1.6Z' fill='%23104c36'/%3E%3Ccircle cx='44' cy='10' r='1.3' fill='%23c89b48'/%3E%3Ccircle cx='50' cy='10' r='.9' fill='%23c89b48' opacity='.65'/%3E%3Ccircle cx='21.5' cy='7.4' r='2.45' fill='%23b8283b'/%3E%3Ccircle cx='20.8' cy='6.7' r='.65' fill='%23ffe3e7'/%3E%3Ccircle cx='25.2' cy='10.3' r='2.6' fill='%23d13649'/%3E%3Ccircle cx='24.4' cy='9.5' r='.7' fill='%23ffe3e7'/%3E%3Ccircle cx='21.2' cy='12.8' r='2.35' fill='%23a82032'/%3E%3Ccircle cx='20.5' cy='12.1' r='.6' fill='%23ffe3e7'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='20' viewBox='0 0 24 20' fill='none'%3E%3Ccircle cx='4' cy='10' r='1.15' fill='%23c89b48' opacity='.75'/%3E%3Cpath d='m14.5 3.2 1.55 4.85 4.85 1.55-4.85 1.55-1.55 4.85-1.55-4.85L8.1 9.6l4.85-1.55Z' fill='%23c89b48'/%3E%3Cpath d='m14.5 6.3.8 2.5 2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8Z' fill='%23edd18e'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, rgba(200, 155, 72, 0.56) 0%, rgba(200, 155, 72, 0.3) 50%, rgba(200, 155, 72, 0.56) 100%),
+    linear-gradient(180deg, var(--surface) 0%, var(--table-head-bg) 100%);
+  background-repeat: no-repeat;
+  background-position:
+    left 18px center,
+    right 18px center,
+    left 76px center,
+    0 0;
+  background-size:
+    56px 20px,
+    24px 20px,
+    calc(100% - 120px) 1px,
+    100% 100%;
+}
+
+:root[data-theme='christmas'] .table-wrap:first-child:has(> .table)::before {
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+}
+
+@media (max-width: 560px) {
+  :root[data-theme='christmas'] .table-wrap:has(> .table)::before {
+    height: 14px;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='20' viewBox='0 0 56 20' fill='none'%3E%3Cpath d='M3 10.5C9 7.8 17 7.6 25 10' stroke='%23104c36' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M7 7.2 3.5 10.4 8 11.2M12.5 6.4 8.5 10 13.5 11M18 6.8 14 10 18.8 11.2' stroke='%23166546' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M25 9.8c3.6-4.2 9.4-5.3 14.8-3-2.6 4.4-7.8 6.4-13.4 4.8-.7-.2-1.1-.9-1.4-1.8Z' fill='%23166546'/%3E%3Cpath d='M26.2 10.4c3.8-.8 7.6-.8 11.4-.2' stroke='%23338d68' stroke-width='.9' stroke-linecap='round'/%3E%3Cpath d='M24.5 11.4c4.2 3.4 9.8 3.8 14.5 1.2-3.1-3.6-7.9-4.7-13.1-2.8-.7.3-1.1.9-1.4 1.6Z' fill='%23104c36'/%3E%3Ccircle cx='44' cy='10' r='1.3' fill='%23c89b48'/%3E%3Ccircle cx='21.5' cy='7.4' r='2.45' fill='%23b8283b'/%3E%3Ccircle cx='20.8' cy='6.7' r='.65' fill='%23ffe3e7'/%3E%3Ccircle cx='25.2' cy='10.3' r='2.6' fill='%23d13649'/%3E%3Ccircle cx='24.4' cy='9.5' r='.7' fill='%23ffe3e7'/%3E%3Ccircle cx='21.2' cy='12.8' r='2.35' fill='%23a82032'/%3E%3Ccircle cx='20.5' cy='12.1' r='.6' fill='%23ffe3e7'/%3E%3C/svg%3E"),
+      linear-gradient(90deg, rgba(200, 155, 72, 0.55) 0%, rgba(200, 155, 72, 0.14) 100%),
+      linear-gradient(180deg, var(--surface) 0%, var(--table-head-bg) 100%);
+    background-position:
+      left 12px center,
+      left 54px center,
+      0 0;
+    background-size:
+      39px 14px,
+      calc(100% - 66px) 1px,
+      100% 100%;
+  }
+}

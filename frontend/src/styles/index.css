@@ -25,8 +25,9 @@
 @import './components/modal.css';
 @import './components/toast.css';
 
-/* 5. View-Specific Styles */
+/* 5. View & Theme Overrides */
 @import './views/auth.css';
+@import './themes/christmas.css';
 
 /* 6. Responsive Overrides (must stay last) */
 @import './base/responsive.css';
