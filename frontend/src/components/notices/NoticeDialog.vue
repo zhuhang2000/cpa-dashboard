@@ -69,7 +69,7 @@
     </template>
   </Modal>
 
-  <Modal :open="open && !!selected" wide :title="detail.title" @close="selectedId = null">
+  <Modal :open="open && !!selected" wide :title="detail.title" @close="selected = null">
     <template #header>
       <div class="notice-header">
         <span class="notice-header-icon"><Icon name="info" :size="19" /></span>
@@ -84,7 +84,7 @@
           <Icon name="clock" :size="14" />
           {{ relative(selected.created_at) }} · {{ dateTime(selected.created_at, { seconds: true }) }}
         </span>
-        <span><Icon name="eye" :size="14" />已读</span>
+        <span><Icon name="eye" :size="14" />{{ sessionStore.isAdmin ? readCountLabel : '已读' }}</span>
       </div>
       <div class="notice-detail-body">
         <template v-for="(block, i) in detail.blocks" :key="i">
@@ -112,7 +112,7 @@
           <Icon name="info" :size="14" />
           您已阅读此公告
         </span>
-        <button class="btn" @click="selectedId = null">返回</button>
+        <button class="btn" @click="selected = null">返回</button>
       </div>
     </template>
   </Modal>
@@ -124,6 +124,7 @@ import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
 import { sessionStore } from '@/stores'
+import { toast } from '@/toast'
 import { dateTime, relative } from '@/utils/format'
 import NoticeEditor from './NoticeEditor.vue'
 import NoticeItem from './NoticeItem.vue'
@@ -139,7 +140,9 @@ const IMAGE_LINE = /^https:\/\/\S+\.(?:png|jpe?g|gif|webp)(?:[?#]\S*)?$/i
 const composing = ref(false)
 const editingId = ref(null)
 const activeItemId = ref(null)
-const selectedId = ref(null)
+const selected = ref(null)
+const readCountLabel = ref('')
+let detailRequest = 0
 const scroller = ref(null)
 const broken = reactive(new Set())
 
@@ -149,11 +152,9 @@ watch(
     if (!open) return
     composing.value = false
     editingId.value = null
-    selectedId.value = null
+    selected.value = null
   },
 )
-
-const selected = computed(() => props.notices.items.find((item) => item.id === selectedId.value) || null)
 
 function noticeTitle(notice) {
   const first = notice.content.trim().split(/\r?\n/, 1)[0].trim()
@@ -177,9 +178,21 @@ const detail = computed(() => {
   return { title, blocks: filtered.length ? filtered : [{ text: title }] }
 })
 
-function openDetail(notice) {
-  props.notices.markRead(notice)
-  selectedId.value = notice.id
+async function openDetail(notice) {
+  const request = ++detailRequest
+  selected.value = notice
+  readCountLabel.value = '正在统计…'
+  try {
+    const result = await props.notices.recordRead(notice)
+    if (request === detailRequest && sessionStore.isAdmin) readCountLabel.value = `${result.read_count} 人已读`
+  } catch (e) {
+    if (request !== detailRequest || !selected.value) return
+    readCountLabel.value = '人数暂不可用'
+    if (e.status === 404 || e.status === 409) {
+      toast.info(e.message)
+      await props.notices.load(true)
+    }
+  }
 }
 function startCompose() {
   activeItemId.value = null

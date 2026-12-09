@@ -2,6 +2,7 @@ import { http } from './http'
 
 export const noticesApi = {
   listNotices: () => http.get('/api/notices'),
+  recordNoticeRead: (id, version) => http.post(`/api/notices/${id}/read`, { version }),
 
   adminCreateNotice: (body) => http.post('/api/admin/notices', body),
   adminUpdateNotice: (id, body) => http.put(`/api/admin/notices/${id}`, body),

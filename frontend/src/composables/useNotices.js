@@ -1,25 +1,24 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { noticesApi } from '@/api/notices'
 import { settingsApi } from '@/api/settings'
-import { siteStore, sessionStore } from '@/stores'
+import { sessionStore } from '@/stores'
 import { toast } from '@/toast'
 
 // One controller per bell. Dialogs can unmount without losing this user's read state.
 export function useNotices() {
-  const readKey = `portal-notice-read-${sessionStore.user?.id}`
-  const readIdsKey = `portal-notice-read-ids-${sessionStore.user?.id}`
-  const readAt = ref(readStoredAt())
-  const readIds = ref(readStoredIds())
-  const latestAt = ref(siteStore.status?.notice_latest_at || 0)
+  const userId = sessionStore.user?.id
+  const dismissedKey = `portal-notice-dismissed-versions-${userId}`
+  const dismissed = ref(readStoredMap(dismissedKey))
+  // Earlier clients only kept timestamps. They apply to the migrated version 1.
+  const oldReadAt = readStoredAt()
+  const oldReadIds = readStoredMap(`portal-notice-read-ids-${userId}`)
+  let loadSequence = 0
+  let changeSequence = 0
   let timer
 
-  function noticeAt(notice) {
-    return Math.max(notice.created_at || 0, notice.updated_at || 0)
-  }
-
   function isRead(notice) {
-    const at = noticeAt(notice)
-    return at <= readAt.value || (readIds.value.get(notice.id) || 0) >= at
+    if (notice.is_read || dismissed.value.get(notice.id) === notice.version) return true
+    return notice.version === 1 && notice.updated_at <= Math.max(oldReadAt, oldReadIds.get(notice.id) || 0)
   }
 
   const unreadCount = computed(() => notices.items.filter((n) => !isRead(n)).length)
@@ -29,10 +28,10 @@ export function useNotices() {
     loading: false,
     saving: false,
     unreadCount,
-    unread: computed(() => (notices.items.length ? unreadCount.value > 0 : latestAt.value > readAt.value)),
+    unread: computed(() => unreadCount.value > 0),
     isRead,
     load,
-    markRead,
+    recordRead,
     markAllRead,
     create,
     update,
@@ -44,13 +43,16 @@ export function useNotices() {
   async function checkLatest() {
     if (document.hidden) return
     try {
-      latestAt.value = (await settingsApi.getStatus()).notice_latest_at || 0
+      const latest = (await settingsApi.getStatus()).notice_latest_at || 0
+      const loaded = notices.items.reduce((at, n) => Math.max(at, n.updated_at), 0)
+      if (latest !== loaded) await load(true)
     } catch {
       // A background failure keeps the current badge; retry on the next check.
     }
   }
 
   onMounted(() => {
+    load(true)
     timer = setInterval(checkLatest, 30000)
     document.addEventListener('visibilitychange', checkLatest)
   })
@@ -59,49 +61,36 @@ export function useNotices() {
     document.removeEventListener('visibilitychange', checkLatest)
   })
 
-  async function load() {
-    notices.loading = true
+  async function load(background = false) {
+    const sequence = ++loadSequence
+    const changes = changeSequence
+    if (!background) notices.loading = true
     try {
-      notices.items = (await noticesApi.listNotices()).items
+      const { items } = await noticesApi.listNotices()
+      if (sequence !== loadSequence) return
+      if (changes !== changeSequence) return load(background)
+      notices.items = items
     } catch (e) {
-      toast.error(e.message)
+      if (!background) toast.error(e.message)
     } finally {
-      notices.loading = false
+      if (sequence === loadSequence) notices.loading = false
     }
   }
 
-  function markRead(notice) {
-    if (!notice || isRead(notice)) return
-    readIds.value = new Map(readIds.value).set(notice.id, noticeAt(notice))
-    if (notices.items.length && !unreadCount.value) {
-      markAllRead()
-      return
-    }
-    try {
-      localStorage.setItem(readIdsKey, JSON.stringify([...readIds.value]))
-    } catch {
-      /* Storage may be unavailable; keep the in-memory read state. */
-    }
+  async function recordRead(notice) {
+    const result = await noticesApi.recordNoticeRead(notice.id, notice.version)
+    changeSequence++
+    const item = notices.items.find((n) => n.id === notice.id && n.version === notice.version)
+    if (item) item.is_read = true
+    return result
   }
 
   function markAllRead() {
-    const maxItemAt = notices.items.reduce((max, n) => Math.max(max, noticeAt(n)), 0)
-    const at = Math.max(latestAt.value, maxItemAt)
-    if (at > readAt.value) {
-      readAt.value = at
-      try {
-        localStorage.setItem(readKey, String(at))
-      } catch {
-        /* Storage may be unavailable; keep the in-memory read state. */
-      }
-    }
-    if (readIds.value.size) {
-      readIds.value = new Map()
-      try {
-        localStorage.removeItem(readIdsKey)
-      } catch {
-        /* Storage may be unavailable; keep the in-memory read state. */
-      }
+    dismissed.value = new Map(notices.items.map((n) => [n.id, n.version]))
+    try {
+      localStorage.setItem(dismissedKey, JSON.stringify([...dismissed.value]))
+    } catch {
+      /* Storage may be unavailable; keep the in-memory read state. */
     }
   }
 
@@ -110,8 +99,8 @@ export function useNotices() {
     notices.saving = true
     try {
       const { notice } = await noticesApi.adminCreateNotice({ content })
+      changeSequence++
       notices.items = [notice, ...notices.items]
-      markRead(notice)
       toast.success('通知已发布')
       return notice
     } catch (e) {
@@ -127,6 +116,7 @@ export function useNotices() {
     notices.saving = true
     try {
       const { notice } = await noticesApi.adminUpdateNotice(id, { content })
+      changeSequence++
       notices.items = notices.items.map((item) => (item.id === notice.id ? notice : item))
       toast.success('通知已更新')
       return notice
@@ -143,6 +133,7 @@ export function useNotices() {
     notices.saving = true
     try {
       await noticesApi.adminDeleteNotice(id)
+      changeSequence++
       notices.items = notices.items.filter((item) => item.id !== id)
       toast.success('通知已删除')
       return true
@@ -156,15 +147,15 @@ export function useNotices() {
 
   function readStoredAt() {
     try {
-      return Number(localStorage.getItem(readKey)) || 0
+      return Number(localStorage.getItem(`portal-notice-read-${userId}`)) || 0
     } catch {
       return 0
     }
   }
 
-  function readStoredIds() {
+  function readStoredMap(key) {
     try {
-      const parsed = JSON.parse(localStorage.getItem(readIdsKey) || '[]')
+      const parsed = JSON.parse(localStorage.getItem(key) || '[]')
       return new Map(Array.isArray(parsed) ? parsed.filter(Array.isArray) : [])
     } catch {
       return new Map()
