@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">运营概况</h1>
-        <p class="page-desc">充值与消费一览。节点同步状态和分流设置在「节点分流」页面。</p>
+        <p class="page-desc">充值与消费一览。节点实时状态与同步详情在「节点分流」页面。</p>
       </div>
     </div>
 
