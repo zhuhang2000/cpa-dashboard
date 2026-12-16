@@ -1,6 +1,5 @@
-"""Schedule usage ingestion, reconcile portal keys with every CLIProxyAPI node,
-label them in each node's CPAMP and keep nginx's node routing in line with the
-saved settings.
+"""Schedule usage ingestion, reconcile portal keys with every CLIProxyAPI node and
+label them in each node's CPAMP.
 
 The worker owns runtime state, retries and external-call orchestration. Portal
 database operations belong to services; CPAMP reads belong to its adapter.
@@ -16,8 +15,7 @@ from core.db import now_ms
 from integrations import cpamp
 from integrations.cpa import CPAClient, CPAError
 from integrations.cpamp import CPAMPClient
-from integrations.router import RouterError
-from services import api_keys, pricing, routing, usage
+from services import api_keys, pricing, usage
 
 log = logging.getLogger("portal.sync")
 PRICE_REFRESH_SECONDS = 300
@@ -67,7 +65,6 @@ class SyncWorker:
         self._cpamp_prices = {}
         self._cpamp_prices_at = 0.0
         self.state = {node.id: _initial_state() for node in runtime.nodes}
-        self.router_state = {"ok": None, "error": None, "last_sync_at": None}
 
     def start(self):
         if self._thread is not None and self._thread.is_alive():
@@ -99,37 +96,6 @@ class SyncWorker:
                 self.sync_aliases()
             except Exception as exc:
                 log.warning("CPAMP alias sync failed: %s", exc)
-            try:
-                self.sync_routing()
-            except Exception as exc:
-                log.exception("routing sync failed")
-                self.router_state.update(ok=False, error=str(exc))
-
-    def sync_routing(self):
-        """Push the saved routing settings to nginx when its copy differs.
-
-        nginx keeps them in shared memory, so a restart loses them and routing falls
-        back to "off" until this runs again. Returns nginx's live state, or None.
-        """
-        router = self.runtime.router
-        if not router.configured:
-            return None
-        conn = self.runtime.db()
-        try:
-            wanted = routing.serialize(routing.load(conn, [node.id for node in self.runtime.nodes]))
-        finally:
-            conn.close()
-        try:
-            live = router.status()
-            if live.get("config") != wanted:
-                live = router.push(wanted)
-                log.info("routing pushed to nginx: %s", wanted)
-        except RouterError as exc:
-            self.router_state.update(ok=False, error=str(exc))
-            log.warning("routing sync failed: %s", exc)
-            return None
-        self.router_state.update(ok=True, error=None, last_sync_at=now_ms())
-        return live
 
     def status(self):
         """Every node's configuration and sync state, in configuration order."""

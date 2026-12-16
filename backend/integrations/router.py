@@ -1,12 +1,11 @@
-"""Client for the nginx routing control endpoint (deploy/cpa-router/cpa_route.lua).
+"""Client for the nginx routing monitor endpoint (deploy/cpa-router/cpa_route.lua).
 
-nginx serves it on a loopback-only port. GET returns the live routing state, POST
-replaces the routing configuration. Both need the shared token header.
+nginx serves it on a loopback-only port. GET returns the live node status and needs
+the shared token header.
 """
 
 import json
 import urllib.error
-import urllib.parse
 import urllib.request
 
 
@@ -26,19 +25,9 @@ class RouterClient:
         return bool(self.base and self.token)
 
     def status(self):
-        return self._call(None)
-
-    def push(self, config):
-        """Replace nginx's routing configuration and return the resulting live state."""
-        return self._call(urllib.parse.urlencode({"config": config}).encode("utf-8"))
-
-    def _call(self, body):
-        request = urllib.request.Request(
-            self.base + "/routing", data=body, method="GET" if body is None else "POST"
-        )
+        """Return nginx's live node state."""
+        request = urllib.request.Request(self.base + "/routing", method="GET")
         request.add_header("X-Router-Token", self.token)
-        if body is not None:
-            request.add_header("Content-Type", "application/x-www-form-urlencoded")
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
                 raw = response.read()
