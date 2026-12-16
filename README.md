@@ -103,7 +103,7 @@ Portal 会把有效密钥同步到每个节点，逐个读取各节点的用量�
 
 **CPAMP 密钥别名（可选）**：CPAMP 用量库只存密钥的 SHA-256，监控页靠浏览器缓存的 CPA 配置反查明文，新建或已删除的密钥会显示成 `sha256:xxxx`。为对应节点填写 `NODE<N>_CPAMP_BASE_URL` / `NODE<N>_CPAMP_ADMIN_KEY`（CPAMP 的 `--admin-key`）后，Portal 每轮同步会把所有密钥（含已删除）以「用户名 / 密钥名」写入该节点 CPAMP 的 API Key 别名，重名时追加 `#密钥ID`；CPAMP 里其他密钥的别名保持不变。
 
-**节点分流（可选）**：用户请求由 nginx + Lua（`deploy/cpa-router/`）按 API Key 粘性分配到各节点。在 `.env` 填写 `ROUTER_CONTROL_URL`（nginx 只监听本机的控制接口）和 `ROUTER_CONTROL_TOKEN` 后，就可以在后台「节点分流」页面开关分流、选择参与分流的节点并调整容量比例，保存后几秒内生效，不需要 reload nginx。
+**节点分流与实时监控（可选）**：用户请求由 nginx + Lua（`deploy/cpa-router/`）配合 `cpa-node-rebalancer` 的动态白名单分配到各节点。在 `.env` 填写 `ROUTER_CONTROL_URL`（nginx 只监听本机的监控接口）和 `ROUTER_CONTROL_TOKEN` 后，就可以在后台「节点分流」页面实时查看各节点在线状态、当前活跃用户、处理中请求与今日请求量。
 
 ### 3. 创建管理员与系统服务
 
@@ -173,11 +173,11 @@ cd frontend && npm run lint
 
 本地开发数据库 `backend/data-dev/portal.sqlite` 中已预置以下测试账号：
 
-| 用户名  | 密码        | 角色    | 说明                           |
-| :------ | :---------- | :------ | :----------------------------- |
-| `admin` | `admin123`  | `admin` | 超级管理员                     |
-| `test1` | `test123`   | `user`  | 普通测试用户                   |
-| `test2` | `test123`   | `user`  | 普通测试用户                   |
+| 用户名    | 密码         | 角色      | 说明         |
+| :-------- | :----------- | :-------- | :----------- |
+| `admin` | `admin123` | `admin` | 超级管理员   |
+| `test1` | `test123`  | `user`  | 普通测试用户 |
+| `test2` | `test123`  | `user`  | 普通测试用户 |
 
 如需带模拟余额、密钥和 30 天调用记录的演示账号，可在 `backend/` 目录下运行：
 
