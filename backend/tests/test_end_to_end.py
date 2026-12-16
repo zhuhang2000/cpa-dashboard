@@ -60,7 +60,6 @@ EXPECTED_ROUTES = {
     ("DELETE", "/api/admin/notices/{notice_id}"),
     ("POST", "/api/admin/sync"),
     ("GET", "/api/admin/routing"),
-    ("PUT", "/api/admin/routing"),
 }
 
 
@@ -350,19 +349,9 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     assert synced["nodes"][0]["cpamp"]["billed_events"] == 2
     call(admin, "POST", "/api/admin/sync", json={})
     routed, _ = call(admin, "GET", "/api/admin/routing")
-    assert routed["routing"] == {
-        "enabled": False,
-        "nodes": [{"id": "node1", "enabled": True, "capacity": 1}],
-    }
+    assert "routing" not in routed
+    assert routed["nginx"] == {"configured": False, "error": None, "nodes": {}}
     assert routed["nodes"][0]["cpamp"]["ok"] is True
-    routed, _ = call(
-        admin,
-        "PUT",
-        "/api/admin/routing",
-        json={"enabled": True, "nodes": [{"id": "node1", "enabled": True, "capacity": 2}]},
-    )
-    assert routed["routing"]["enabled"] is True
-    assert routed["routing"]["nodes"][0]["capacity"] == 2
     call(user, "GET", "/api/admin/routing", expected=403)
     summary, _ = call(user, "GET", "/api/usage/summary", params={"days": 7})
     assert summary["total"] == {"requests": 2, "cost": 3}
@@ -575,7 +564,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 50
+    assert len(EXPECTED_ROUTES) == 49
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
