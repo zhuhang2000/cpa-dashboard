@@ -199,6 +199,17 @@ CREATE TABLE notice_reads (
 );
 """
 
+SCHEMA_V11 = """
+CREATE TABLE christmas_claims (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    gift_id TEXT NOT NULL,
+    amount_micro INTEGER NOT NULL CHECK (amount_micro >= 0),
+    claimed_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, event_id, gift_id)
+);
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -210,6 +221,7 @@ MIGRATIONS = [
     SCHEMA_V8,
     SCHEMA_V9,
     SCHEMA_V10,
+    SCHEMA_V11,
 ]
 
 

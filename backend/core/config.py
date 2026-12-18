@@ -105,4 +105,5 @@ def load_config(config_path: Path | None = None) -> dict:
             "bill_failed_requests": env["BILL_FAILED_REQUESTS"].lower() == "true",
         },
         "credit_ratio": float(env.get("PAYMENT_CREDIT_RATIO", "1.0")),
+        "christmas_enabled": env.get("CHRISTMAS_CREDIT_ENABLED", "false").lower() == "true",
     }

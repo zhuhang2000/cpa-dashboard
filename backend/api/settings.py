@@ -23,6 +23,7 @@ def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
         "currency_symbol": cfg["currency_symbol"],
         "max_keys_per_user": cfg["max_keys_per_user"],
         "credit_ratio": cfg["credit_ratio"],
+        "christmas_enabled": cfg["christmas_enabled"],
         "version": VERSION,
     }
 

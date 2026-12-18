@@ -61,7 +61,7 @@ class TxType:
     REDEEM_GIFT = "redeem_gift"
     ONLINE = "online"  # retired online payment; kept for historical ledger rows and recharge stats
     ADMIN = "admin"
-    BONUS = "bonus"  # an administrator's gift; older rows also hold the retired sign-up bonus
+    BONUS = "bonus"  # administrator and event gifts, including the retired sign-up bonus
     ALL = (REDEEM, REDEEM_GIFT, ONLINE, ADMIN, BONUS)
     RECHARGE = (REDEEM, ONLINE, ADMIN)  # gifts are excluded from all recharge statistics
 

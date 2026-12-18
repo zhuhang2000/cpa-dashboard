@@ -2,6 +2,7 @@
 
 import sqlite3
 from copy import deepcopy
+from datetime import datetime
 
 from fastapi.testclient import TestClient
 
@@ -29,6 +30,8 @@ EXPECTED_ROUTES = {
     ("GET", "/api/usage/export"),
     ("GET", "/api/billing/transactions"),
     ("POST", "/api/billing/redeem"),
+    ("GET", "/api/christmas/status"),
+    ("POST", "/api/christmas/claim"),
     ("GET", "/api/admin/overview"),
     ("GET", "/api/admin/users"),
     ("POST", "/api/admin/users/archive"),
@@ -155,6 +158,13 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     user_id = registered["user"]["id"]
     me, _ = call(user, "GET", "/api/user/me")
     assert me["user"]["id"] == user_id and me["user"]["balance"] == 0
+    calendar, _ = call(user, "GET", "/api/christmas/status")
+    assert calendar["simulated"] and len(calendar["days"]) == 7
+    gift = {"event_id": calendar["event_id"], "gift_id": calendar["days"][0]["gift_id"]}
+    claim, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    assert claim["simulated"] and not claim["already_claimed"] and claim["amount"] == 2.88
+    retry, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    assert retry["already_claimed"] and retry["amount"] == claim["amount"]
     profile, _ = call(user, "PUT", "/api/user/profile", json={"email": "updated@example.test"})
     assert profile["user"]["email"] == "updated@example.test"
     call(
@@ -493,8 +503,12 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     return covered, records
 
 
-def test_all_business_endpoints_through_fastapi(tmp_path):
+def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
     cfg = deepcopy(load_config())
+    cfg["christmas_enabled"] = False
+    local_day = datetime.fromisoformat("2026-12-19T12:00:00+00:00")
+    timestamp = int(local_day.timestamp() * 1000) - cfg["tz_offset_minutes"] * 60000
+    monkeypatch.setattr("services.christmas.now_ms", lambda: timestamp)
     cfg["data_dir"] = str(tmp_path / "portal")
     cfg["frontend_dir"] = str(tmp_path)
     usage_db = str(tmp_path / "cpamp.sqlite")
@@ -564,7 +578,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 49
+    assert len(EXPECTED_ROUTES) == 51
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39

@@ -16,7 +16,7 @@ from api.dependencies import (
     set_session_cookie,
 )
 from core.constants import Role
-from services import accounts, api_keys
+from services import accounts, api_keys, christmas
 from services.billing import money
 
 router = APIRouter(tags=["accounts"], dependencies=[Depends(current_user)])
@@ -35,6 +35,10 @@ def user_public(row):
         "created_at": row["created_at"],
         "last_active_at": row["last_active_at"],
     }
+
+
+def _session_user(conn, row):
+    return {**user_public(row), "christmas_tree": christmas.has_tree(conn, row["id"])}
 
 
 # ---- User endpoints ----
@@ -58,7 +62,7 @@ def register(
         request.headers.get("User-Agent", ""),
     )
     set_session_cookie(request, response, token, max_age)
-    return {"user": user_public(row)}
+    return {"user": _session_user(conn, row)}
 
 
 @router.post("/api/auth/login")
@@ -78,7 +82,7 @@ def login(
         request.headers.get("User-Agent", ""),
     )
     set_session_cookie(request, response, token, max_age)
-    return {"user": user_public(row)}
+    return {"user": _session_user(conn, row)}
 
 
 @router.post("/api/auth/logout")
@@ -92,14 +96,14 @@ def logout(request: Request, response: Response, conn=Depends(get_connection)):
 def get_me(user=Depends(current_user), conn=Depends(get_connection)):
     if user is None:
         return {"user": None, "key_count": 0}
-    return {"user": user_public(user), "key_count": api_keys.count_live(conn, user["id"])}
+    return {"user": _session_user(conn, user), "key_count": api_keys.count_live(conn, user["id"])}
 
 
 @router.put("/api/user/profile")
 def update_profile(
     user=Depends(require_user), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    return {"user": user_public(accounts.update_profile(conn, user["id"], data))}
+    return {"user": _session_user(conn, accounts.update_profile(conn, user["id"], data))}
 
 
 @router.post("/api/user/password")
