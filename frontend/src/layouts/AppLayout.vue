@@ -53,15 +53,20 @@
             >
               <span class="avatar">{{ initial }}</span>
               <span class="hide-sm">{{ sessionStore.user?.username }}</span>
+              <HonorDisplay v-if="HonorDisplay" />
               <Icon name="chevron-down" :size="16" class="hide-sm" />
             </button>
             <div v-if="userMenu.open" ref="userMenuPanel" class="dropdown-menu" role="menu" @click="userMenu.close()">
               <div class="dropdown-head">
-                <div style="font-weight: 600">{{ sessionStore.user?.username }}</div>
+                <div :class="{ row: HonorDisplay }" style="font-weight: 600">
+                  {{ sessionStore.user?.username }}
+                  <HonorDisplay v-if="HonorDisplay" placement="menu" />
+                </div>
                 <div class="muted" style="font-size: 12.5px">
                   {{ sessionStore.user?.email || ROLES[sessionStore.role]?.label }}
                 </div>
               </div>
+              <HonorDisplay v-if="HonorDisplay" placement="link" />
               <RouterLink to="/settings" class="dropdown-item"><Icon name="user" :size="16" />个人设置</RouterLink>
               <RouterLink to="/billing" class="dropdown-item"><Icon name="wallet" :size="16" />充值中心</RouterLink>
               <button class="dropdown-item danger" @click="doLogout"><Icon name="logout" :size="16" />退出登录</button>
@@ -78,7 +83,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { bonus } from '@/components/christmas/preview'
 import ContactAdmin from '@/components/support/ContactAdmin.vue'
@@ -98,6 +103,11 @@ import {
   toggleTheme,
 } from '@/stores'
 import { money } from '@/utils/format'
+
+const HonorDisplay =
+  import.meta.env.MODE === 'christmas-preview'
+    ? defineAsyncComponent(() => import('@/components/honors/HonorDisplay.vue'))
+    : null
 
 const route = useRoute()
 const router = useRouter()
