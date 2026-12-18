@@ -1,5 +1,6 @@
 <template>
   <div class="stack">
+    <ChristmasCalendar v-if="ChristmasCalendar" />
     <div v-if="sessionStore.keyCount === 0" class="card onboarding">
       <div>
         <div class="card-title">开始使用</div>
@@ -18,7 +19,7 @@
         data-tour="balance"
         label="账户余额"
         icon="wallet"
-        :value="money(sessionStore.user?.balance || 0)"
+        :value="money(Number(sessionStore.user?.balance || 0) + (bonus ?? 0))"
         :value-class="(sessionStore.user?.balance ?? 1) <= 0 ? 'text-danger' : ''"
         :sub="balanceSub"
       >
@@ -191,7 +192,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { bonus } from '@/components/christmas/preview'
 import BarChart from '@/components/base/BarChart.vue'
 import CopyButton from '@/components/base/CopyButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
@@ -203,6 +205,10 @@ import { refreshUser, siteStore, sessionStore } from '@/stores'
 import { currency, dayLabel, money, num, tokens } from '@/utils/format'
 import { toast } from '@/toast'
 
+const ChristmasCalendar =
+  import.meta.env.MODE === 'christmas-preview'
+    ? defineAsyncComponent(() => import('@/components/christmas/ChristmasCalendar.vue'))
+    : null
 const summary = ref(null)
 const days = ref(30)
 

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 85" fill="none">
+  <defs>
+    <g id="fir">
+      <path fill="#115446" d="M0 0-9 19h4l-9 14h6l-11 16h38L8 33h6L5 19h4Z"/>
+      <path fill="#b4daca" d="M0 0-9 19l9-6 9 6ZM-5 19l-9 14 12-8 16 8-9-14 2 6-8-5-7 6ZM-8 33l-11 16 13-7 6 4 7-5 12 8L8 33l2 4-9 3-9-4Z"/>
+    </g>
+    <g id="house">
+      <path d="M0 17 14 5l14 12v20H0Z" fill="#aa3d35"/><path d="M28 17h19v20H28z" fill="#6a3027"/>
+      <path d="M34 2h6v11h-6z" fill="#cd6851"/><path d="M33 2h8" stroke="#fff" stroke-width="3"/>
+      <path d="M14 3h22l16 15H28z" fill="#d8eee5"/><path d="m-3 19 17-16 16 16" stroke="#fffbee" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+      <path d="M5 22h6v8H5zm12 0h7v14h-7zm17 0h4v7h-4zm7 0h4v7h-4zM12 12h4v5h-4z" fill="#ffdc84"/>
+    </g>
+  </defs>
+  <path d="M0 52Q40 36 108 60Q173 77 209 54T290 58V85H0Z" fill="#60978b"/>
+  <use href="#fir" transform="translate(15 5) scale(1.3)"/><use href="#fir" transform="translate(41 28) scale(.8)"/>
+  <use href="#fir" transform="translate(189 27) scale(.8)"/><use href="#fir" transform="translate(202 9) scale(1.2)"/>
+  <use href="#fir" transform="translate(229 36) scale(.65)"/><use href="#fir" transform="translate(273 13)"/>
+  <path d="M0 55Q67 43 134 63T290 60V85H0Z" fill="#d4e8e0"/>
+  <use href="#house" transform="translate(53 32) scale(.74)"/>
+  <use href="#house" transform="translate(123 36)"/>
+  <use href="#fir" transform="translate(113 22)"/><use href="#fir" transform="translate(97 35) scale(.75)"/>
+  <path d="M113 15l2 5 5 1-4 4 1 5-4-3-5 3 1-5-4-4 6-1z" fill="#ffda70"/>
+  <path d="M0 60Q75 57 127 69T290 50V85H0Z" fill="#f6f6e9"/>
+  <path d="M0 82Q45 80 116 75T290 65V85H0Z" fill="#c8e5de"/>
+</svg>

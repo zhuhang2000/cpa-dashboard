@@ -26,7 +26,7 @@
         <div class="topbar-right">
           <RouterLink to="/billing" class="balance-pill num" :class="{ low: lowBalance }" title="账户余额，点击充值">
             <Icon name="wallet" :size="16" />
-            {{ money(sessionStore.user?.balance || 0) }}
+            {{ money(Number(sessionStore.user?.balance || 0) + (bonus ?? 0)) }}
           </RouterLink>
           <GuideTour />
           <NoticeBell />
@@ -80,6 +80,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { bonus } from '@/components/christmas/preview'
 import ContactAdmin from '@/components/support/ContactAdmin.vue'
 import GuideTour from '@/components/onboarding/GuideTour.vue'
 import Icon from '@/components/base/Icon.vue'
