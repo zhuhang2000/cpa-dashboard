@@ -9,7 +9,7 @@ business modules.
 import datetime
 
 from core.db import get_setting, now_ms, set_setting, transaction
-from services import accounts, api_keys, billing, pricing
+from services import accounts, api_keys, billing, christmas, pricing
 
 DAY_MS = 86400000
 KEY_CLOCK_SKEW_MS = 5 * 60 * 1000
@@ -222,7 +222,9 @@ def normalize_tokens(row):
     return uncached, cache_read, cache_write, output, reasoning, total
 
 
-def apply_batch(conn, node_id, rows, keys, book, bill_failed, last_event_at=None):
+def apply_batch(
+    conn, node_id, rows, keys, book, bill_failed, last_event_at=None, *, tz_offset_minutes
+):
     """Commit one ingestion batch; return (inserted_count, last_event_at).
 
     Call without an active transaction. Deduplication, balance/key updates, model
@@ -232,6 +234,7 @@ def apply_batch(conn, node_id, rows, keys, book, bill_failed, last_event_at=None
     models = {}
     last_event_at = last_event_at or 0
     with transaction(conn):
+        discount = christmas.load_model_discounts(conn, tz_offset_minutes)
         for row in rows:
             model = (row["model"] or row["requested_model"] or "").strip() or "unknown"
             ts = int(row["timestamp_ms"] or 0)
@@ -247,7 +250,7 @@ def apply_batch(conn, node_id, rows, keys, book, bill_failed, last_event_at=None
                 continue
             uncached, cache_read, cache_write, output, reasoning, total = normalize_tokens(row)
             failed = 1 if row["failed"] else 0
-            price, source = book.resolve(model)
+            price, source = book.resolve(model, discount(user_id, ts))
             cost = 0
             if price is not None and (bill_failed or not failed):
                 cost = price.cost_micro(uncached, cache_read, cache_write, output)

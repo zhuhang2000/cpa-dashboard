@@ -176,6 +176,7 @@ class SyncWorker:
                     book,
                     bill_failed,
                     state["last_event_at"],
+                    tz_offset_minutes=self.runtime.cfg["tz_offset_minutes"],
                 )
                 state["last_event_at"] = last_event_at
                 billed += count

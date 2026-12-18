@@ -1,6 +1,6 @@
 """Daily Christmas gifts. The seven official claims also prove permanent medal ownership."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from core.constants import TxType
 from core.db import now_ms, transaction
@@ -35,6 +35,25 @@ def _claims(conn, user_id, event_id):
 
 def has_tree(conn, user_id):
     return len(_claims(conn, user_id, EVENT_ID)) == len(DAYS)
+
+
+def load_model_discounts(conn, tz_offset_minutes):
+    """Read official claims once per batch. Late imports use the original request time."""
+    site_tz = timezone(timedelta(minutes=tz_offset_minutes))
+    end = datetime.fromisoformat(DAYS[-1]).replace(tzinfo=site_tz) + timedelta(days=1)
+    expires_at = int(end.timestamp() * 1000)
+    claims = dict(
+        conn.execute(
+            "SELECT user_id, claimed_at FROM christmas_claims WHERE event_id = ? AND gift_id = ?",
+            (EVENT_ID, DISCOUNT_DAY),
+        )
+    )
+
+    def discount(user_id, timestamp):
+        start = claims.get(user_id)
+        return 0.5 if start is not None and start <= timestamp < expires_at else None
+
+    return discount
 
 
 def get_status(conn, user_id, tz_offset_minutes, enabled):

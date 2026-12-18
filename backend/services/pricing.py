@@ -96,21 +96,23 @@ class PriceBook:
                 return price
         return None
 
-    def model_discount(self, model):
-        """Return the active per-model discount ratio (< 1), or None for full official price."""
+    def model_discount(self, model, user_discount=None):
+        """Apply the lower of the model and user rates to the official price once."""
         for name in _model_candidates(model):
             value = self.discounts.get(name)
             if value is None:
                 value = self.discounts_lower.get(name.lower())
             if value is not None:
-                return value if value < 1 else None
-        return None
+                if value < 1:
+                    return value if user_discount is None else min(value, user_discount)
+                break
+        return user_discount
 
-    def resolve(self, model):
+    def resolve(self, model, user_discount=None):
         """Return (Price or None, source), with source discount/cpamp/none."""
         price = self.cpamp_price(model)
         if price is not None:
-            discount = self.model_discount(model)
+            discount = self.model_discount(model, user_discount)
             if discount is not None:
                 return price.scaled(discount), "discount"
             return price, "cpamp"
@@ -133,7 +135,7 @@ def build_price_book(conn, cpamp_prices):
 # ---- User operations ----
 
 
-def list_prices(conn, cpamp_prices, currency_symbol):
+def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
     book = build_price_book(conn, cpamp_prices)
     notes = {
         row["model"]: row["note"]
@@ -152,11 +154,11 @@ def list_prices(conn, cpamp_prices, currency_symbol):
     for model in sorted(models, key=str.lower):
         if model in hidden:
             continue
-        price, source = book.resolve(model)
+        price, source = book.resolve(model, user_discount)
         if price is None:
             continue
         official = book.cpamp_price(model)
-        discount = book.model_discount(model) if source == "discount" else None
+        discount = book.model_discount(model, user_discount) if source == "discount" else None
         item = price.as_dict()
         item.update(
             model=model,

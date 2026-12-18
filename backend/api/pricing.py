@@ -2,8 +2,9 @@
 
 from fastapi import APIRouter, Depends
 
-from api.dependencies import get_connection, get_runtime, json_body, require_admin
-from services import pricing
+from api.dependencies import current_user, get_connection, get_runtime, json_body, require_admin
+from core.db import now_ms
+from services import christmas, pricing
 
 router = APIRouter(tags=["pricing"])
 
@@ -12,8 +13,16 @@ router = APIRouter(tags=["pricing"])
 
 
 @router.get("/api/prices")
-def list_prices(conn=Depends(get_connection), runtime=Depends(get_runtime)):
-    return pricing.list_prices(conn, runtime.worker.cpamp_prices(), runtime.cfg["currency_symbol"])
+def list_prices(
+    conn=Depends(get_connection), runtime=Depends(get_runtime), user=Depends(current_user)
+):
+    user_discount = None
+    if user is not None:
+        discount = christmas.load_model_discounts(conn, runtime.cfg["tz_offset_minutes"])
+        user_discount = discount(user["id"], now_ms())
+    return pricing.list_prices(
+        conn, runtime.worker.cpamp_prices(), runtime.cfg["currency_symbol"], user_discount
+    )
 
 
 # ---- Administrator endpoints ----
