@@ -71,6 +71,7 @@
         <TransactionTable :list="ledger" />
       </div>
     </div>
+    <UserChristmas v-else-if="tab === 'christmas'" :user="user" />
     <div v-else class="stack">
       <div class="row detail-toolbar">
         <span class="muted">{{ num(calls.total) }} 次调用 · 共消费 {{ money(calls.sum_cost) }}</span>
@@ -127,11 +128,13 @@ import { KEY_STATES, KeyState, UserStatus } from '@/constants'
 import { sessionStore } from '@/stores'
 import { date, dateTime, money, num, relative } from '@/utils/format'
 import { toast } from '@/toast'
+import UserChristmas from './UserChristmas.vue'
 
 const TABS = [
   { key: 'keys', label: 'API 密钥' },
   { key: 'ledger', label: '余额流水' },
   { key: 'usage', label: '调用记录' },
+  { key: 'christmas', label: '圣诞活动' },
 ]
 
 const props = defineProps({ user: { type: Object, required: true } })
@@ -169,7 +172,7 @@ function setTab(key) {
   if (opened.has(key)) return
   opened.add(key)
   if (key === 'keys') loadKeys()
-  else lists[key].load(1)
+  else lists[key]?.load(1)
 }
 
 async function loadKeys() {
@@ -236,6 +239,9 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 10px 16px;
   min-width: 0;
+}
+.detail-head .tabs {
+  flex-wrap: wrap;
 }
 .detail-toolbar {
   justify-content: space-between;

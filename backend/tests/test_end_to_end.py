@@ -32,6 +32,7 @@ EXPECTED_ROUTES = {
     ("POST", "/api/billing/redeem"),
     ("GET", "/api/christmas/status"),
     ("POST", "/api/christmas/claim"),
+    ("GET", "/api/admin/users/{user_id}/christmas"),
     ("GET", "/api/admin/overview"),
     ("GET", "/api/admin/users"),
     ("POST", "/api/admin/users/archive"),
@@ -158,13 +159,6 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     user_id = registered["user"]["id"]
     me, _ = call(user, "GET", "/api/user/me")
     assert me["user"]["id"] == user_id and me["user"]["balance"] == 0
-    calendar, _ = call(user, "GET", "/api/christmas/status")
-    assert calendar["simulated"] and len(calendar["days"]) == 7
-    gift = {"event_id": calendar["event_id"], "gift_id": calendar["days"][0]["gift_id"]}
-    claim, _ = call(user, "POST", "/api/christmas/claim", json=gift)
-    assert claim["simulated"] and not claim["already_claimed"] and claim["amount"] == 2.88
-    retry, _ = call(user, "POST", "/api/christmas/claim", json=gift)
-    assert retry["already_claimed"] and retry["amount"] == claim["amount"]
     profile, _ = call(user, "PUT", "/api/user/profile", json={"email": "updated@example.test"})
     assert profile["user"]["email"] == "updated@example.test"
     call(
@@ -423,6 +417,19 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     assert me["user"]["balance"] == 12 and me["user"]["total_spent"] == 3
     assert me["user"]["total_recharge"] == 15
 
+    calendar, _ = call(user, "GET", "/api/christmas/status")
+    assert calendar["active"] and len(calendar["days"]) == 7
+    gift = {"event_id": calendar["event_id"], "gift_id": calendar["days"][0]["gift_id"]}
+    claim, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    assert not claim["already_claimed"] and claim["amount"] == 2.88 and claim["balance"] == 14.88
+    retry, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    assert retry["already_claimed"] and retry["amount"] == claim["amount"]
+    activity = f"/api/admin/users/{user_id}/christmas"
+    route = "/api/admin/users/{user_id}/christmas"
+    call(user, "GET", activity, expected=403, route=route)
+    official, _ = call(admin, "GET", activity, route=route)
+    assert official["claimed_days"] == 1 and official["total_amount"] == 2.88
+
     overview, _ = call(admin, "GET", "/api/admin/overview")
     assert overview["users"]["total"] == 2
     assert overview["usage"]["today"] == {"requests": 2, "cost": 3}
@@ -505,7 +512,6 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
 
 def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
     cfg = deepcopy(load_config())
-    cfg["christmas_enabled"] = False
     local_day = datetime.fromisoformat("2026-12-19T12:00:00+00:00")
     timestamp = int(local_day.timestamp() * 1000) - cfg["tz_offset_minutes"] * 60000
     monkeypatch.setattr("services.christmas.now_ms", lambda: timestamp)
@@ -578,7 +584,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 51
+    assert len(EXPECTED_ROUTES) == 52
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
@@ -587,7 +593,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
     try:
         user = conn.execute("SELECT * FROM users WHERE username = 'scenario-user'").fetchone()
         assert (user["balance_micro"], user["total_spent_micro"], user["status"]) == (
-            12000000,
+            14880000,
             3000000,
             "banned",
         )
@@ -598,6 +604,6 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
             == 0
         )
         assert conn.execute("SELECT COUNT(*) FROM usage_logs").fetchone()[0] == 2
-        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
     finally:
         conn.close()

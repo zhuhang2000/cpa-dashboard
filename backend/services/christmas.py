@@ -21,20 +21,20 @@ REWARDS = {
 DAYS = tuple(REWARDS)
 
 
-def _claims(conn, user_id, event_id):
+def _claims(conn, user_id):
     return {
         row["gift_id"]: row
         for row in conn.execute(
             "SELECT gift_id, amount_micro, claimed_at FROM christmas_claims "
             "WHERE user_id = ? AND event_id = ?",
-            (user_id, event_id),
+            (user_id, EVENT_ID),
         )
         if row["gift_id"] in REWARDS
     }
 
 
 def has_tree(conn, user_id):
-    return len(_claims(conn, user_id, EVENT_ID)) == len(DAYS)
+    return len(_claims(conn, user_id)) == len(DAYS)
 
 
 def load_model_discounts(conn, tz_offset_minutes):
@@ -56,15 +56,14 @@ def load_model_discounts(conn, tz_offset_minutes):
     return discount
 
 
-def get_status(conn, user_id, tz_offset_minutes, enabled):
-    return _calendar(conn, user_id, tz_offset_minutes, enabled, now_ms())
+def get_status(conn, user_id, tz_offset_minutes):
+    return _calendar(conn, user_id, tz_offset_minutes, now_ms())
 
 
-def _calendar(conn, user_id, tz_offset_minutes, enabled, now):
-    event_id = EVENT_ID if enabled else f"{EVENT_ID}-preview"
+def _calendar(conn, user_id, tz_offset_minutes, now):
     local_ms = now + tz_offset_minutes * 60000
     today = datetime.fromtimestamp(local_ms / 1000, tz=timezone.utc).date().isoformat()
-    claims = _claims(conn, user_id, event_id)
+    claims = _claims(conn, user_id)
     days = []
     for day in DAYS:
         row = claims.get(day)
@@ -78,8 +77,7 @@ def _calendar(conn, user_id, tz_offset_minutes, enabled, now):
             }
         )
     return {
-        "event_id": event_id,
-        "simulated": not enabled,
+        "event_id": EVENT_ID,
         "today": today,
         "active": DAYS[0] <= today <= DAYS[-1],
         "next_day_in_ms": 86400000 - local_ms % 86400000,
@@ -90,7 +88,7 @@ def _calendar(conn, user_id, tz_offset_minutes, enabled, now):
     }
 
 
-def claim(conn, user_id, data, tz_offset_minutes, enabled):
+def claim(conn, user_id, data, tz_offset_minutes):
     gift_id = data.get("gift_id")
     if set(data) != {"event_id", "gift_id"} or gift_id not in DAYS:
         raise ApiError(400, "请指定活动和有效的礼物")
@@ -98,14 +96,14 @@ def claim(conn, user_id, data, tz_offset_minutes, enabled):
     # Check eligibility after acquiring the write lock, including on a midnight retry.
     with transaction(conn):
         now = now_ms()
-        calendar = _calendar(conn, user_id, tz_offset_minutes, enabled, now)
+        calendar = _calendar(conn, user_id, tz_offset_minutes, now)
         event_id = calendar["event_id"]
         if data["event_id"] != event_id:
             raise ApiError(409, "活动已更新，请刷新签到日历")
         index = DAYS.index(gift_id)
         gift = calendar["days"][index]
         if gift["status"] == "claimed":
-            return {**gift, "simulated": not enabled, "already_claimed": True, "calendar": calendar}
+            return {**gift, "already_claimed": True, "calendar": calendar}
         if gift["status"] != "available":
             raise ApiError(409, "只能领取当天的圣诞礼物")
 
@@ -115,14 +113,13 @@ def claim(conn, user_id, data, tz_offset_minutes, enabled):
             "VALUES (?, ?, ?, ?, ?)",
             (user_id, event_id, gift_id, amount, now),
         )
-        calendar = _calendar(conn, user_id, tz_offset_minutes, enabled, now)
+        calendar = _calendar(conn, user_id, tz_offset_minutes, now)
         result = {
             **calendar["days"][index],
-            "simulated": not enabled,
             "already_claimed": False,
             "calendar": calendar,
         }
-        if enabled and amount:
+        if amount:
             balance = billing.apply_credit(
                 conn,
                 user_id,

@@ -128,11 +128,11 @@ function setCalendar(data) {
   if (disposed) return
   clearTimeout(rollover)
   calendar = data
-  today.value = data.active && !data.simulated ? Number(data.today.slice(-2)) : null
+  today.value = data.active ? Number(data.today.slice(-2)) : null
   claimed.value = new Map(
     data.days.filter((d) => d.status === 'claimed').map((d) => [Number(d.gift_id.slice(-2)), d.amount]),
   )
-  if (!data.simulated && data.today <= data.days.at(-1).gift_id) {
+  if (data.today <= data.days.at(-1).gift_id) {
     rollover = setTimeout(load, data.next_day_in_ms + 100)
   }
   centerDay()
