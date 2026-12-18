@@ -1,5 +1,10 @@
 <template>
-  <section id="honors" class="card honors" aria-labelledby="honor-heading">
+  <section
+    v-if="preview || sessionStore.user?.christmas_tree"
+    id="honors"
+    class="card honors"
+    aria-labelledby="honor-heading"
+  >
     <div class="showcase" aria-live="polite">
       <div class="crest">
         <HonorMedal v-if="wornBadge" :key="wornBadge.id" class="medal" :kind="wornBadge.id" />
@@ -7,15 +12,19 @@
       </div>
       <div class="identity">
         <div class="truncate">{{ sessionStore.user?.username }}</div>
-        <div v-if="wornTitle" :key="wornTitle.id" class="inscription">
+        <h2 v-if="!preview" id="honor-heading" class="inscription">
+          <span aria-hidden="true">✦</span>{{ wornBadge.name }}<span aria-hidden="true">✦</span>
+        </h2>
+        <div v-else-if="wornTitle" :key="wornTitle.id" class="inscription">
           <span aria-hidden="true">✦</span>{{ wornTitle.title }}<span aria-hidden="true">✦</span>
         </div>
         <div v-else class="no-title">未佩戴称号</div>
-        <div class="current">{{ wornBadge ? `勋章 · ${wornBadge.name}` : '未佩戴勋章' }}</div>
+        <div v-if="!preview" class="current">2026 圣诞全勤 · 永久限定勋章</div>
+        <div v-else class="current">{{ wornBadge ? `勋章 · ${wornBadge.name}` : '未佩戴勋章' }}</div>
       </div>
     </div>
 
-    <div class="cabinet">
+    <div v-if="preview" class="cabinet">
       <div class="row-between">
         <h2 id="honor-heading" class="card-title">
           我的勋章 <span class="count">{{ earnedCount }} / {{ honors.length }}</span>
@@ -73,7 +82,7 @@ import { shallowRef } from 'vue'
 import Icon from '@/components/base/Icon.vue'
 import { sessionStore } from '@/stores'
 import HonorMedal from './HonorMedal.vue'
-import { honors, wornBadge, wornTitle } from './preview'
+import { honors, preview, wornBadge, wornTitle } from './preview'
 
 const earnedCount = honors.filter((item) => item.earned).length
 const selected = shallowRef(wornBadge.value ?? wornTitle.value ?? honors[0])
@@ -197,7 +206,7 @@ function status(item) {
 }
 .collection {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(8px, 1.6cqw, 20px);
   margin: 14px 0 18px;
 }
@@ -258,10 +267,6 @@ function status(item) {
   font-size: 12px;
   font-weight: 600;
   border-radius: 4px;
-}
-.globe {
-  color: var(--warning);
-  background: var(--warning-soft);
 }
 .tree {
   color: var(--success);

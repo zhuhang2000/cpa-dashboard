@@ -24,24 +24,31 @@
       </div>
       <div class="result" aria-live="polite" :inert="!revealed">
         <h3>{{ gift.name }}</h3>
-        <strong ref="reward">{{ money(gift.amount, { sign: true }) }}</strong>
-        <p>{{ gift.wish }}</p>
-        <button class="accept" @click="accept">收下祝福</button>
-        <small>模拟奖励 · 不计入真实余额</small>
+        <strong ref="reward" :class="{ offer: gift.headline }">{{
+          gift.headline || money(gift.amount, { sign: true })
+        }}</strong>
+        <p v-if="golden" class="medal">
+          <HonorMedal kind="tree" />
+          <span>七日全勤 · 永久限定勋章<b>圣诞之树</b></span>
+        </p>
+        <p v-else>{{ gift.wish }}</p>
+        <button class="accept" @click="accept">{{ gift.review ? '知道了' : '收下祝福' }}</button>
+        <small v-if="preview">模拟奖励 · 不计入真实余额</small>
       </div>
     </div>
   </dialog>
-  <Teleport to="body"
+  <Teleport v-if="gift.amount" to="body"
     ><span ref="coin" class="coin" aria-hidden="true">{{ money(gift.amount, { sign: true }) }}</span></Teleport
   >
 </template>
 <script setup>
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/base/Icon.vue'
+import HonorMedal from '@/components/honors/HonorMedal.vue'
 import { money } from '@/utils/format'
 import PresentBox from './PresentBox.vue'
 
-defineProps({ day: Number, gift: { type: Object, required: true }, golden: Boolean })
+const props = defineProps({ day: Number, gift: { type: Object, required: true }, golden: Boolean, preview: Boolean })
 const emit = defineEmits(['sending', 'collect'])
 const panel = ref(null)
 const scene = ref(null)
@@ -72,10 +79,11 @@ function offset(from, to) {
   return `translate(${x}px,${y}px)`
 }
 async function open(origin) {
-  revealed.value = reduced.matches
+  revealed.value = reduced.matches || props.gift.review
   await nextTick()
+  if (!panel.value) return
   panel.value.showModal()
-  if (reduced.matches) return
+  if (revealed.value) return
   const el = scene.value
   const start = offset(origin.getBoundingClientRect(), el.getBoundingClientRect())
   const hold = 'translateY(28%) scale(1.3)'
@@ -101,7 +109,7 @@ function accept() {
   const from = reward.value.getBoundingClientRect()
   const target = document.querySelector('.balance-pill')
   panel.value.close()
-  if (!target || reduced.matches) {
+  if (!props.gift.amount || !target || reduced.matches) {
     emit('collect', true)
     return
   }
@@ -273,6 +281,26 @@ button {
   color: transparent;
   filter: drop-shadow(0 3px 3px #00242199);
 }
+.result strong.offer {
+  font-size: clamp(26px, 8vw, 34px);
+  margin: 6px 0;
+}
+.medal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.medal svg {
+  width: min(80px, 14dvh);
+}
+.medal b {
+  display: block;
+  color: #ffe5a7;
+  font-size: 20px;
+  letter-spacing: 3px;
+}
 .result p {
   text-wrap: balance;
   font-size: 14px;
@@ -418,7 +446,7 @@ button {
     padding: 6px 24px;
   }
 }
-@media (max-height: 340px) {
+@media (max-height: 550px) {
   dialog {
     overflow: auto;
   }

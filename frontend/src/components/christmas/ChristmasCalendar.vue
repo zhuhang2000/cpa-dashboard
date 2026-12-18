@@ -1,5 +1,5 @@
 <template>
-  <section class="calendar" :class="{ folded }" aria-label="圣诞倒计时">
+  <section v-if="today" class="calendar" :class="{ folded }" aria-label="圣诞倒计时">
     <header>
       <div class="eyebrow">✦ MERRY CHRISTMAS ✦</div>
       <h2>圣诞奇遇记</h2>
@@ -7,7 +7,7 @@
         距圣诞节还有 <b>{{ 25 - today }}</b> 天
       </p>
       <p v-else>圣诞快乐！</p>
-      <div class="controls">
+      <div v-if="preview" class="controls">
         <button aria-label="预览前一天" :disabled="today === 19 || busy" @click="move(-1)">
           <Icon name="chevron-left" :size="14" />
         </button>
@@ -22,26 +22,19 @@
         v-for="(gift, day) in gifts"
         :key="day"
         class="day"
-        :class="{ today: available(+day), claimed: claimed.has(+day) && !available(+day), finale: +day === 25 }"
-        :aria-label="`12月${day}日，${hiddenGift && +day === 25 ? '隐藏金礼盒' : gift.name}，${label(+day)}`"
-        :title="+day > today ? `12 月 ${day} 日解锁` : label(+day)"
-        :disabled="!available(+day) || busy"
-        @click="open"
+        :class="{ today: available(+day), claimed: claimed.has(+day), finale: +day === 25 }"
+        :aria-label="`12月${day}日，${gift.name}，${label(+day)}`"
+        :title="+day > today ? `12 月 ${day} 日解锁` : canReview(+day) ? '查看优惠' : label(+day)"
+        :disabled="busy || !(available(+day) || canReview(+day))"
+        @click="open($event, +day)"
       >
         <span class="date">12 月 {{ day }} 日</span>
-        <GiftArt
-          class="art"
-          :day="+day"
-          :golden="+day === 25 && (hiddenGift || extra)"
-          :opened="claimed.has(+day) && !available(+day)"
-        />
-        <span class="state"
-          ><Icon v-if="+day > today" name="lock" :size="12" /><Icon
-            v-else-if="claimed.has(+day) && !available(+day)"
-            name="check"
-            :size="14"
-          />{{ label(+day) }}</span
-        >
+        <GiftArt class="art" :day="+day" :golden="+day === 25 && fullAttendance" :opened="claimed.has(+day)" />
+        <span class="state">
+          <Icon v-if="+day > today" name="lock" :size="12" />
+          <Icon v-else-if="claimed.has(+day)" name="check" :size="14" />
+          {{ label(+day) }}
+        </span>
       </button>
     </div>
     <button class="fold" :aria-expanded="!folded" :aria-label="folded ? '展开日历' : '收起日历'" @click="toggleFold">
@@ -49,9 +42,10 @@
     </button>
     <GiftDialog
       ref="dialog"
-      :day="today"
-      :gift="hiddenGift ? secret : gifts[today]"
-      :golden="hiddenGift"
+      :day="selected.day"
+      :gift="selected"
+      :golden="selected.tree"
+      :preview="preview"
       @sending="busy = true"
       @collect="collect"
     />
@@ -59,38 +53,63 @@
 </template>
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { christmasApi } from '@/api/christmas'
 import Icon from '@/components/base/Icon.vue'
+import { refreshUser } from '@/stores'
+import { toast } from '@/toast'
 import { money } from '@/utils/format'
 import GiftArt from './GiftArt.vue'
 import GiftDialog from './GiftDialog.vue'
 import { bonus } from './preview'
 
+const preview = import.meta.env.MODE === 'christmas-preview'
 const gifts = {
-  19: { name: '圣诞糖果', amount: 0.2, wish: '愿今天的每一行代码，都带一点甜。' },
-  20: { name: '姜饼人', amount: 0.3, wish: '愿你的灵感，像刚出炉的姜饼一样源源不断。' },
-  21: { name: '小雪人', amount: 0.5, wish: '愿你的每一次请求，都有温暖的回应。' },
-  22: { name: '圣诞袜', amount: 0.66, wish: '愿你醒来时，袜子里装满好消息。' },
-  23: { name: '驯鹿', amount: 0.88, wish: '愿驯鹿把你的心愿，送到想去的地方。' },
-  24: { name: '平安夜苹果', amount: 1.88, wish: '愿你今晚平安喜乐，安心下班。' },
-  25: { name: '圣诞大礼包', amount: 5.88, wish: '圣诞快乐，愿新的一年也有写不完的好点子。' },
+  19: { name: '圣诞糖果', wish: '愿今天的每一段回复，都带一点甜。' },
+  20: {
+    name: '姜饼人',
+    label: '模型 5 折',
+    headline: '全模型 5 折',
+    wish: '领取即生效，至 12 月 25 日结束。按官方价五折计费。',
+  },
+  21: { name: '小雪人', wish: '愿你的每一次请求，都有温暖的回应。' },
+  22: { name: '圣诞袜', wish: '愿你醒来时，袜子里装满好消息。' },
+  23: {
+    name: '驯鹿充值优惠券',
+    label: '查看充值券',
+    headline: '充多少送多少',
+    wish: `你已获得充值优惠券，最高赠送 ${money(50)}。可在 12 月 25 日结束前联系管理员充值。`,
+  },
+  24: { name: '平安夜苹果', wish: '愿你今晚平安喜乐，安心下班。' },
+  25: { name: '圣诞大礼包', wish: '圣诞快乐，愿新的一年也有写不完的好点子。' },
 }
-const secret = { name: '七日全勤金礼盒', amount: 1.25, wish: '七份心意都收到了，再送你一份惊喜！' }
-const today = ref(21)
-const claimed = ref(new Set([19, 20]))
-bonus.value = gifts[19].amount + gifts[20].amount
-const extra = ref(false)
-const hiddenGift = computed(() => claimed.value.size === 7 && !extra.value)
+// Only the offline demo uses local amounts. Live balances and claims come from the server.
+const previewAmounts = [2.88, 0, 3.88, 5.88, 0, 5.2, 12.25]
+const today = ref(preview ? 21 : null)
+const claimed = ref(new Map())
+if (preview) {
+  claimed.value.set(19, previewAmounts[0])
+  claimed.value.set(20, 0)
+  bonus.value = previewAmounts[0]
+}
+const fullAttendance = computed(() => claimed.value.size === 7)
+const selected = ref({ day: 19, ...gifts[19] })
 const days = ref(null)
 const folded = ref(false)
 const dialog = ref(null)
 const busy = ref(false)
+let calendar
 let frame
+let rollover
+let disposed = false
 function available(day) {
-  return today.value === day && (!claimed.value.has(day) || hiddenGift.value)
+  return today.value === day && !claimed.value.has(day)
+}
+function canReview(day) {
+  return claimed.value.has(day) && !!gifts[day].headline
 }
 function label(day) {
-  if (available(day)) return hiddenGift.value ? '拆金礼盒' : '立即领取'
-  if (claimed.value.has(day)) return money(gifts[day].amount + (day === 25 && extra.value ? secret.amount : 0))
+  if (available(day)) return '立即领取'
+  if (claimed.value.has(day)) return gifts[day].label || money(claimed.value.get(day))
   if (day < today.value) return '已错过'
   return day === 25 ? '圣诞大奖' : '未解锁'
 }
@@ -105,18 +124,34 @@ async function centerDay() {
   const el = row.children[today.value - 19]
   row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2
 }
+function setCalendar(data) {
+  if (disposed) return
+  clearTimeout(rollover)
+  calendar = data
+  today.value = data.active && !data.simulated ? Number(data.today.slice(-2)) : null
+  claimed.value = new Map(
+    data.days.filter((d) => d.status === 'claimed').map((d) => [Number(d.gift_id.slice(-2)), d.amount]),
+  )
+  if (!data.simulated && data.today <= data.days.at(-1).gift_id) {
+    rollover = setTimeout(load, data.next_day_in_ms + 100)
+  }
+  centerDay()
+}
+async function load() {
+  try {
+    setCalendar(await christmasApi.status())
+  } catch (e) {
+    today.value = null
+    toast.error(e.message)
+  }
+}
 function move(step) {
   today.value += step
   if (step < 0) {
-    // Rewinding the preview lets the same gift be opened again.
-    if (extra.value) {
-      bonus.value -= secret.amount
-      extra.value = false
-    }
-    for (const day of claimed.value) {
+    for (const [day, amount] of claimed.value) {
       if (day >= today.value) {
         claimed.value.delete(day)
-        bonus.value -= gifts[day].amount
+        bonus.value -= amount
       }
     }
     bonus.value = Math.round(bonus.value * 100) / 100
@@ -124,13 +159,43 @@ function move(step) {
   folded.value = false
   centerDay()
 }
-function open(event) {
-  dialog.value.open(event.currentTarget.querySelector('.art'))
+async function open(event, day) {
+  if (busy.value) return
+  const origin = event.currentTarget.querySelector('.art')
+  const review = canReview(day)
+  if (!preview && !review) {
+    busy.value = true
+    try {
+      const result = await christmasApi.claim(calendar.event_id, calendar.days[day - 19].gift_id)
+      setCalendar(result.calendar)
+      refreshUser()
+      if (result.already_claimed || !today.value) return
+    } catch (e) {
+      toast.error(e.message)
+      await load()
+      return
+    } finally {
+      busy.value = false
+    }
+  }
+  if (!dialog.value) return
+  selected.value = {
+    ...gifts[day],
+    day,
+    review,
+    amount: preview ? previewAmounts[day - 19] : claimed.value.get(day),
+    tree: day === 25 && (preview ? claimed.value.size === 6 : calendar.christmas_tree),
+  }
+  await nextTick()
+  dialog.value?.open(origin)
 }
 function collect(reduced) {
-  const amount = hiddenGift.value ? secret.amount : gifts[today.value].amount
-  if (hiddenGift.value) extra.value = true
-  else claimed.value.add(today.value)
+  const { day, amount, review } = selected.value
+  if (!preview || review) {
+    busy.value = false
+    return
+  }
+  claimed.value.set(day, amount)
   const previous = bonus.value
   const start = performance.now()
   function tick(now) {
@@ -141,10 +206,12 @@ function collect(reduced) {
   }
   tick(start)
 }
-onMounted(centerDay)
+onMounted(() => (preview ? centerDay() : load()))
 onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(rollover)
   cancelAnimationFrame(frame)
-  bonus.value = 0
+  if (preview) bonus.value = 0
 })
 </script>
 <style scoped>

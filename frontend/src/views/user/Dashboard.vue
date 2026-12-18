@@ -1,6 +1,6 @@
 <template>
   <div class="stack">
-    <ChristmasCalendar v-if="ChristmasCalendar" />
+    <ChristmasCalendar v-if="preview || siteStore.status?.christmas_enabled" />
     <div v-if="sessionStore.keyCount === 0" class="card onboarding">
       <div>
         <div class="card-title">开始使用</div>
@@ -205,10 +205,8 @@ import { refreshUser, siteStore, sessionStore } from '@/stores'
 import { currency, dayLabel, money, num, tokens } from '@/utils/format'
 import { toast } from '@/toast'
 
-const ChristmasCalendar =
-  import.meta.env.MODE === 'christmas-preview'
-    ? defineAsyncComponent(() => import('@/components/christmas/ChristmasCalendar.vue'))
-    : null
+const preview = import.meta.env.MODE === 'christmas-preview'
+const ChristmasCalendar = defineAsyncComponent(() => import('@/components/christmas/ChristmasCalendar.vue'))
 const summary = ref(null)
 const days = ref(30)
 
