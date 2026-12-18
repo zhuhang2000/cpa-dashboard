@@ -115,7 +115,7 @@ async function submit() {
     })
     setUser(data.user)
     toast.success('注册成功，欢迎加入！')
-    router.replace('/keys')
+    router.replace('/')
   } catch (e) {
     error.value = e.message
   } finally {

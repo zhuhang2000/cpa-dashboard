@@ -13,9 +13,7 @@ router.beforeEach(async (to) => {
   await ensureStatus()
   const needsAuth = to.matched.some((r) => r.meta.auth)
   if (needsAuth || to.meta.guest) await ensureUser()
-  if (needsAuth && !sessionStore.user) {
-    return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
-  }
+  if (needsAuth && !sessionStore.user) return '/login'
   if (to.meta.guest && sessionStore.user) return { path: '/' }
   if (!canOpen(to.meta)) return { path: sessionStore.isManager ? '/admin/users' : '/' }
   return true
@@ -30,8 +28,7 @@ router.afterEach((to) => {
 setUnauthorizedHandler(() => {
   if (!sessionStore.user) return
   sessionStore.user = null
-  const current = router.currentRoute.value
-  if (!current.meta.guest) router.replace({ path: '/login', query: { redirect: current.fullPath } })
+  if (!router.currentRoute.value.meta.guest) router.replace('/login')
 })
 
 export default router

@@ -36,14 +36,13 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import Icon from '@/components/base/Icon.vue'
 import PasswordInput from '@/components/base/PasswordInput.vue'
 import { accountsApi } from '@/api/accounts'
 import { setUser, siteStore } from '@/stores'
 
 const router = useRouter()
-const route = useRoute()
 const form = reactive({ username: '', password: '' })
 const loading = ref(false)
 const error = ref('')
@@ -58,9 +57,7 @@ async function submit() {
   try {
     const data = await accountsApi.login(form)
     setUser(data.user)
-    const redirect =
-      typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
-    router.replace(redirect)
+    router.replace('/')
   } catch (e) {
     error.value = e.message
   } finally {
