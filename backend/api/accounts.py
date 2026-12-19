@@ -40,6 +40,7 @@ def user_public(row):
 def _session_user(row):
     return {
         **user_public(row),
+        "invite_code": row["invite_code"],
         "equipped_badge": row["equipped_badge"],
         "equipped_title": row["equipped_title"],
     }
@@ -65,6 +66,8 @@ def register(
         runtime.cfg["session_days"],
         request.headers.get("User-Agent", ""),
     )
+    if row["invited_by"] is not None:
+        runtime.worker.trigger()
     set_session_cookie(request, response, token, max_age)
     return {"user": _session_user(row)}
 
@@ -101,6 +104,11 @@ def get_me(user=Depends(current_user), conn=Depends(get_connection)):
     if user is None:
         return {"user": None, "key_count": 0}
     return {"user": _session_user(user), "key_count": api_keys.count_live(conn, user["id"])}
+
+
+@router.post("/api/user/invite-code")
+def generate_invite_code(user=Depends(require_user), conn=Depends(get_connection)):
+    return {"invite_code": accounts.generate_invite_code(conn, user["id"])}
 
 
 @router.put("/api/user/profile")

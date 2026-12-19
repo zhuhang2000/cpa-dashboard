@@ -18,6 +18,7 @@ EXPECTED_ROUTES = {
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
     ("GET", "/api/user/me"),
+    ("POST", "/api/user/invite-code"),
     ("GET", "/api/user/honors"),
     ("PUT", "/api/user/honors"),
     ("PUT", "/api/user/profile"),
@@ -159,8 +160,10 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
         },
     )
     user_id = registered["user"]["id"]
+    invitation, _ = call(user, "POST", "/api/user/invite-code")
     me, _ = call(user, "GET", "/api/user/me")
     assert me["user"]["id"] == user_id and me["user"]["balance"] == 0
+    assert me["user"]["invite_code"] == invitation["invite_code"]
     honors, _ = call(user, "GET", "/api/user/honors")
     assert honors == {"items": [], "equipped_badge": None, "equipped_title": None}
     call(user, "PUT", "/api/user/honors", expected=403, json={"equipped_badge": "tree"})
@@ -594,7 +597,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 54
+    assert len(EXPECTED_ROUTES) == 55
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39

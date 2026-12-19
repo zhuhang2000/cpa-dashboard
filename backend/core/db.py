@@ -238,6 +238,12 @@ ALTER TABLE christmas_claims RENAME TO event_claims;
 CREATE INDEX idx_event_claims_gift ON event_claims(event_id, gift_id);
 """
 
+SCHEMA_V14 = """
+ALTER TABLE users ADD COLUMN invite_code TEXT COLLATE NOCASE;
+CREATE UNIQUE INDEX idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL;
+ALTER TABLE users ADD COLUMN invited_by INTEGER REFERENCES users(id);
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -252,6 +258,7 @@ MIGRATIONS = [
     SCHEMA_V11,
     SCHEMA_V12,
     SCHEMA_V13,
+    SCHEMA_V14,
 ]
 
 

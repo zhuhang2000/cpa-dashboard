@@ -3,10 +3,17 @@
 import re
 import secrets
 
-from core.constants import DAY_MS, Role, UserStatus
+from core.constants import DAY_MS, INVITE_BONUS, Role, TxType, UserStatus
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
-from core.security import hash_password, new_session_token, sha256_hex, verify_password
+from core.security import (
+    hash_password,
+    new_invite_code,
+    new_session_token,
+    sha256_hex,
+    verify_password,
+)
+from services import billing
 
 # last_active_at is written at most this often per user, keeping page loads read-only.
 ACTIVE_TOUCH_MS = 10 * 60 * 1000
@@ -111,12 +118,27 @@ def logout(conn, token_hash):
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
 
+def generate_invite_code(conn, user_id):
+    """Allocate one permanent code per account, rechecking under the write lock."""
+    with transaction(conn):
+        code = get(conn, user_id)["invite_code"]
+        if code:
+            return code
+        while True:
+            code = new_invite_code()
+            if not conn.execute("SELECT 1 FROM users WHERE invite_code = ?", (code,)).fetchone():
+                conn.execute("UPDATE users SET invite_code = ? WHERE id = ?", (code, user_id))
+                return code
+
+
 def register(conn, data, ip, limiter, allow_register, session_days, user_agent=""):
+    """Create the account, credit both sides of an invitation and sign in atomically."""
     if not allow_register:
         raise ApiError(403, "当前未开放注册")
     username = str(data.get("username") or "").strip()
     email = str(data.get("email") or "").strip() or None
     password = str(data.get("password") or "")
+    invite_code = str(data.get("invite_code") or "").strip()
     validate_username(username)
     if email is not None and not EMAIL_RE.match(email):
         raise ApiError(400, "邮箱格式不正确")
@@ -129,11 +151,24 @@ def register(conn, data, ip, limiter, allow_register, session_days, user_agent="
             raise ApiError(409, "用户名已被占用")
         if email and conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
             raise ApiError(409, "该邮箱已注册")
+        inviter_id = None
+        if invite_code:
+            inviter = conn.execute(
+                "SELECT id FROM users WHERE invite_code = ? AND status = ?",
+                (invite_code, UserStatus.ACTIVE),
+            ).fetchone()
+            if inviter is None:
+                raise ApiError(400, "邀请码无效，请检查或清空后重试")
+            inviter_id = inviter["id"]
         user_id = conn.execute(
-            "INSERT INTO users (username, email, password_hash, created_at, last_active_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (username, email, password_hash, now_ms(), now_ms()),
+            "INSERT INTO users (username, email, password_hash, created_at, last_active_at, invited_by) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (username, email, password_hash, now_ms(), now_ms(), inviter_id),
         ).lastrowid
+        if inviter_id is not None:
+            amount = billing.to_micro(INVITE_BONUS)
+            billing.apply_credit(conn, inviter_id, amount, TxType.INVITE, note="邀请好友注册")
+            billing.apply_credit(conn, user_id, amount, TxType.INVITE, note="使用邀请码注册")
         token, max_age = start_session(conn, user_id, ip, session_days, user_agent)
     return get(conn, user_id), token, max_age
 

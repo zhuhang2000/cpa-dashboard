@@ -10,7 +10,7 @@ import time
 
 PBKDF2_ITERATIONS = 600000
 _KEY_ALPHABET = string.ascii_letters + string.digits
-# Redeem codes avoid look-alike characters (0/O, 1/I/L).
+# Redeem and invite codes avoid look-alike characters (0/O, 1/I/L).
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
@@ -56,6 +56,10 @@ def new_api_key(prefix="sk-"):
 def new_redeem_code():
     raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(16))
     return "-".join(raw[i : i + 4] for i in range(0, 16, 4))
+
+
+def new_invite_code():
+    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(8))
 
 
 class RateLimiter:
