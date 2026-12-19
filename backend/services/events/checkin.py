@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from core.constants import TxType
+from core.constants import DAY_MS, TxType
 from core.db import now_ms, transaction
 from core.errors import ApiError
 from services import billing, honors
@@ -12,7 +12,7 @@ from services.events.definitions import EVENTS, Credit, ModelDiscount, RechargeM
 def _clock(now, tz_offset_minutes):
     local_ms = now + tz_offset_minutes * 60000
     today = datetime.fromtimestamp(local_ms / 1000, tz=timezone.utc).date().isoformat()
-    return {"today": today, "next_day_in_ms": 86400000 - local_ms % 86400000}
+    return {"today": today, "next_day_in_ms": DAY_MS - local_ms % DAY_MS}
 
 
 def _summary(event, today):

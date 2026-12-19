@@ -167,8 +167,7 @@ SCHEMA_V6 = """
 ALTER TABLE users ADD COLUMN alias TEXT;
 """
 
-# Usage now comes from several CPA nodes, each read with its own cursor; existing
-# progress belongs to node 1 (constants.PRIMARY_NODE).
+# Each CPA node has its own cursor. Existing progress belongs to node 1.
 SCHEMA_V7 = """
 UPDATE settings SET key = 'cpamp_cursor:node1' WHERE key = 'cpamp_cursor';
 """

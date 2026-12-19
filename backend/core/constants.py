@@ -11,14 +11,12 @@ class Role:
     USER = "user"
     ADMIN = "admin"
     MANAGER = "manager"
-    ALL = (USER, ADMIN, MANAGER)
     STAFF = (ADMIN, MANAGER)  # may open the user administration
 
 
 class UserStatus:
     ACTIVE = "active"
     BANNED = "banned"
-    ALL = (ACTIVE, BANNED)
 
 
 class KeyStatus:
@@ -45,7 +43,6 @@ class RedeemStatus:
     UNUSED = "unused"
     USED = "used"
     DISABLED = "disabled"
-    ALL = (UNUSED, USED, DISABLED)
 
 
 class RedeemType:
@@ -62,12 +59,8 @@ class TxType:
     ONLINE = "online"  # retired online payment; kept for historical ledger rows and recharge stats
     ADMIN = "admin"
     BONUS = "bonus"  # administrator and event gifts, including the retired sign-up bonus
-    ALL = (REDEEM, REDEEM_GIFT, ONLINE, ADMIN, BONUS)
     RECHARGE = (REDEEM, ONLINE, ADMIN)  # gifts are excluded from all recharge statistics
 
 
 VERSION = "1.0.0"
 DAY_MS = 86400000
-
-# SCHEMA_V7 moved the legacy single-node usage cursor to this id.
-PRIMARY_NODE = "node1"

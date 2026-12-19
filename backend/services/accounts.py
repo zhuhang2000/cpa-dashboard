@@ -3,12 +3,11 @@
 import re
 import secrets
 
-from core.constants import Role, UserStatus
+from core.constants import DAY_MS, Role, UserStatus
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
 from core.security import hash_password, new_session_token, sha256_hex, verify_password
 
-DAY_MS = 86400000
 # last_active_at is written at most this often per user, keeping page loads read-only.
 ACTIVE_TOUCH_MS = 10 * 60 * 1000
 USER_SORTS = {

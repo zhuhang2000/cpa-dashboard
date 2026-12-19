@@ -6,13 +6,12 @@ transaction; apply_credit is the shared primitive for an existing transaction.
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from core.constants import RedeemStatus, RedeemType, TxType
+from core.constants import DAY_MS, RedeemStatus, RedeemType, TxType
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
 from core.security import new_redeem_code
 
 MICRO = 1000000
-DAY_MS = 86400000
 
 
 # ---- Shared ----
@@ -28,22 +27,18 @@ def to_micro(amount):
     return int((value * MICRO).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def from_micro(micro):
+def money(micro):
     return round((micro or 0) / MICRO, 6)
 
 
-def money(micro):
-    return from_micro(micro)
-
-
-def parse_money(value, field="金额", minimum=None, maximum=None, allow_zero=False):
+def parse_money(value, field="金额", minimum=None, maximum=None):
     if value is None or value == "":
         raise ApiError(400, "请填写%s" % field)
     try:
         micro = to_micro(value)
     except ValueError:
         raise ApiError(400, "%s格式不正确" % field)
-    if micro == 0 and not allow_zero:
+    if micro == 0:
         raise ApiError(400, "%s不能为 0" % field)
     if minimum is not None and micro < to_micro(minimum):
         raise ApiError(400, "%s不能小于 %s" % (field, minimum))

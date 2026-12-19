@@ -57,11 +57,6 @@ def soft_delete(conn, key_id):
 # ---- User operations ----
 
 
-def hash_key(key):
-    """Match CPA Manager Plus' usage_events.api_key_hash."""
-    return sha256_hex(key)
-
-
 def count_live(conn, user_id):
     return conn.execute(
         "SELECT COUNT(*) FROM api_keys WHERE user_id = ? AND status != ?",
@@ -110,7 +105,7 @@ def create(conn, cfg, user_id, data):
         key_id = conn.execute(
             "INSERT INTO api_keys (user_id, name, key, key_hash, quota_micro, expires_at, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, name, key, hash_key(key), quota, expires_at, now_ms()),
+            (user_id, name, key, sha256_hex(key), quota, expires_at, now_ms()),
         ).lastrowid
     return _get(conn, key_id)
 

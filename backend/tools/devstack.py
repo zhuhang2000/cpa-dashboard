@@ -293,6 +293,7 @@ def cmd_run(args):
 def cmd_seed_demo(args):
     """Create demo/demo12345 with two keys and 30 days of billed history."""
     sys.path.insert(0, BACKEND)
+    from core.constants import DAY_MS
     from core.db import init_db, transaction
     from core.security import hash_password, new_api_key, sha256_hex
     from services.billing import apply_credit, to_micro
@@ -302,7 +303,7 @@ def cmd_seed_demo(args):
     conn = sqlite3.connect(portal_db, isolation_level=None)
     conn.row_factory = sqlite3.Row
     now = int(time.time() * 1000)
-    created = now - 31 * 86400000
+    created = now - 31 * DAY_MS
     row = conn.execute("SELECT id FROM users WHERE username = 'demo'").fetchone()
     if row:
         sys.exit("demo 用户已存在，跳过（删除 backend/data-dev 可重置开发数据）")
@@ -325,7 +326,7 @@ def cmd_seed_demo(args):
     src = cpamp_conn()
     for day in range(30, -1, -1):
         for _ in range(random.randint(8, 40)):
-            ts = now - day * 86400000 - random.randint(0, 86400000)
+            ts = now - day * DAY_MS - random.randint(0, DAY_MS)
             if ts < now:
                 fake_event(src, random.choice(keys), ts)
     src.commit()

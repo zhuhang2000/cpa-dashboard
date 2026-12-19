@@ -19,7 +19,7 @@ from core.constants import Role
 from services import accounts, api_keys, honors
 from services.billing import money
 
-router = APIRouter(tags=["accounts"], dependencies=[Depends(current_user)])
+router = APIRouter(tags=["accounts"])
 
 
 def user_public(row):
