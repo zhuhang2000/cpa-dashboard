@@ -3,7 +3,7 @@
 // Endpoints live in the sibling modules, one per backend router (backend/api/<name>.py), and each
 // method is named after its handler (list_keys -> listKeys, admin_list_keys -> adminListKeys).
 // Pages call those, never http directly.
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(message, status, data) {
     super(message)
     this.status = status
@@ -26,7 +26,7 @@ function buildUrl(path, query) {
   return qs ? `${path}?${qs}` : path
 }
 
-export async function request(method, path, { body, query, silent401 } = {}) {
+async function request(method, path, { body, query, silent401 } = {}) {
   const headers = { Accept: 'application/json', 'X-Requested-With': 'portal' }
   const init = { method, headers, credentials: 'same-origin' }
   if (body !== undefined) {

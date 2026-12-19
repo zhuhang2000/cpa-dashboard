@@ -19,7 +19,7 @@ export const themeStore = reactive({
   theme: VALID_THEMES.includes(initial) ? initial : 'christmas',
 })
 
-export function setTheme(next) {
+function setTheme(next) {
   if (!VALID_THEMES.includes(next)) return
   themeStore.theme = next
   document.documentElement.setAttribute('data-theme', next)
