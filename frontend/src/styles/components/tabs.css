@@ -1,21 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 选项卡切换栏 (Segmented Tabs)
- * 文件路径: styles/components/tabs.css
- * 职责描述:
- *   定义胶囊式轻量选项卡容器 (.tabs) 与选项按钮 (.tab, .tab.active)。
- *
- * 使用该样式的组件 / 页面:
- *   - src/views/user/Dashboard.vue (.tabs, .tab)
- *   - src/components/shared/PriceTiers.vue (.tabs, .tab)
- *   - src/components/shared/UsageFilters.vue (.tabs, .tab)
- *   - src/views/admin/Users.vue (.tabs, .tab)
- *   - src/components/admin/users/UserBalanceModal.vue (.tabs, .tab)
- *   - src/components/admin/users/UserTagModal.vue (.tabs, .tab)
- *   - src/views/admin/Codes.vue (.tabs, .tab)
- * ==============================================================================
- */
-
 .tabs {
   display: inline-flex;
   padding: 3px;

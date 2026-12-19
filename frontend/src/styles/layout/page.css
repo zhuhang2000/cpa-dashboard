@@ -1,33 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 页面结构与网格系统 (Page Scaffolding & Grid)
- * 文件路径: styles/layout/page.css
- * 职责描述:
- *   定义页面级统一头部排版 (.page-header, .page-title, .page-desc, .page-actions)、
- *   多列栅格布局 (.grid, .grid-4, .grid-2, .grid-main-side)、
- *   垂直与水平间距堆叠 (.stack, .row, .row-between) 以及指标统计卡片 (.stat, .stat-value 等)。
- *
- * 使用该样式的组件 / 页面:
- *   - src/components/base/StatCard.vue (.stat, .stat-label, .stat-icon, .stat-value, .stat-sub, .stat-action)
- *   - src/components/base/Pagination.vue (.row-between)
- *   - src/components/base/BarChart.vue (.row)
- *   - src/views/user/Dashboard.vue (.grid, .grid-4, .grid-main-side, .stack, .row, .row-between)
- *   - src/views/user/Keys.vue (.page-header, .page-title, .page-desc, .page-actions, .stack, .row)
- *   - src/views/user/Pricing.vue (.page-header, .page-title, .page-desc, .page-actions, .stack, .row)
- *   - src/views/user/Settings.vue (.page-header, .page-title, .page-desc, .grid, .grid-2, .stack, .row-between)
- *   - src/views/user/Usage.vue (.page-header, .page-title, .page-desc, .page-actions, .stack)
- *   - src/views/admin/Overview.vue (.page-header, .page-title, .page-desc, .page-actions, .grid, .grid-4, .grid-2, .stack, .row, .row-between)
- *   - src/components/admin/overview/RechargeRecordsModal.vue (.stack, .row)
- *   - src/views/admin/Users.vue (.page-header, .page-title, .page-desc, .stack, .row)
- *   - src/views/admin/Codes.vue (.page-header, .page-title, .page-desc, .page-actions, .grid, .grid-2, .stack, .row)
- *   - src/views/admin/Prices.vue (.page-header, .page-title, .page-desc, .page-actions, .grid, .grid-2, .stack, .row)
- *   - src/views/admin/Settings.vue (.page-header, .page-title, .page-desc, .grid, .grid-2, .stack)
- *   - src/views/user/billing.vue (.page-header, .page-title, .page-desc, .grid, .grid-2, .stack)
- *   - src/components/billing/RedeemCard.vue (.stat-icon)
- *   - src/components/shared/TransactionTable.vue (.stack)
- * ==============================================================================
- */
-
 .page-header {
   display: flex;
   align-items: flex-start;

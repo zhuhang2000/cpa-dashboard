@@ -1,17 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 全局消息轻提示 (Toast Notifications)
- * 文件路径: styles/components/toast.css
- * 职责描述:
- *   定义顶部居中悬浮容器 (.toast-host)、提示气泡卡片 (.toast, pop-in 动画)、
- *   离场淡出与补位过渡 (.toast-leave-*, .toast-move)
- *   以及成功/错误/信息状态图标色彩 (.toast.success, .toast.error, .toast.info)。
- *
- * 使用该样式的组件 / 页面:
- *   - src/components/base/ToastHost.vue (.toast-host, .toast)
- * ==============================================================================
- */
-
 .toast-host {
   position: fixed;
   /* 放在顶栏下方并留 12px 间距，避免气泡压在顶栏底边的分割线上 */

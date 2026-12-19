@@ -1,15 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 分页控件 (Pagination)
- * 文件路径: styles/components/pagination.css
- * 职责描述:
- *   定义表格与列表的分页容器 (.pagination) 与页码/翻页操作按钮 (.page-btn, .page-btn.active)。
- *
- * 使用该样式的组件 / 页面:
- *   - src/components/base/Pagination.vue (.pagination, .page-btn)
- * ==============================================================================
- */
-
 .pagination {
   display: flex;
   align-items: center;

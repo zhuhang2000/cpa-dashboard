@@ -1,36 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 表单输入控件 (Form Inputs & Toggles)
- * 文件路径: styles/components/inputs.css
- * 职责描述:
- *   定义表单域容器 (.field, .field-label, .field-hint)、输入框 (.input, .input-sm)、
- *   下拉选择框 (.select)、多行文本域 (.textarea)、组合输入框与前后缀 (.input-group,
- *   .input-addon, .input-prefix, .input-suffix)、复选框 (.check)、滑动开关 (.toggle, .toggle-track)。
- *
- * 使用该样式的组件 / 页面:
- *   - src/views/auth/Login.vue (.field, .input)
- *   - src/views/auth/Register.vue (.field, .input)
- *   - src/views/user/Keys.vue (.field, .field-hint, .input, .input-group, .input-prefix)
- *   - src/views/user/Settings.vue (.field, .input)
- *   - src/components/shared/UsageFilters.vue (.input, .input-sm, .select)
- *   - src/views/user/Dashboard.vue (.field-label)
- *   - src/components/base/CopyButton.vue (.check)
- *   - src/components/base/PasswordInput.vue (.input, .input-group, .input-addon)
- *   - src/components/base/SearchInput.vue (.input, .input-sm, .input-group, .input-prefix)
- *   - src/components/base/SuggestInput.vue (.input, .input-group, .input-addon)
- *   - src/components/base/SelectMenu.vue (.select 触发按钮)
- *   - src/components/admin/users/UserAlias.vue (.field, .field-hint, .input)
- *   - src/components/admin/users/UserBalanceModal.vue (.field, .field-label, .field-hint, .input, .input-group, .input-prefix)
- *   - src/components/admin/users/UserPasswordModal.vue (.field, .field-hint)
- *   - src/components/admin/users/UserTagModal.vue (.field, .field-label, .field-hint)
- *   - src/components/admin/overview/RechargeRecordsModal.vue (.input, .input-sm)
- *   - src/views/admin/Codes.vue (.field, .field-hint, .input, .input-sm, .select, .textarea, .input-group, .input-prefix)
- *   - src/views/admin/Prices.vue (.field, .input, .toggle, .toggle-track)
- *   - src/views/admin/Settings.vue (.field, .field-hint, .input, .textarea, .input-group, .input-suffix, .toggle, .toggle-track)
- *   - src/components/billing/RedeemCard.vue (.field, .input)
- * ==============================================================================
- */
-
 .field {
   display: flex;
   flex-direction: column;
@@ -136,13 +103,6 @@
   transform: translateY(-50%);
   color: var(--muted);
   pointer-events: none;
-}
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
 }
 
 /* toggle switch */

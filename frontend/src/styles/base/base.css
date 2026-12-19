@@ -1,39 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 基础重置与文本排版工具类 (Base & Typography Utilities)
- * 文件路径: styles/base/base.css
- * 职责描述:
- *   提供全局元素盒模型重置 (box-sizing)、body 全局底色及文字字体设定、
- *   链接与标题默认重置、以及排版工具类 (.num, .muted, .faint, .text-success,
- *   .text-danger, .nowrap, .truncate, .mono)。
- *
- * 使用该样式的组件 / 页面:
- *   - 全局生效: *, html, body, a, h1~h4, p, code
- *   - 排版工具类使用方:
- *     - src/layouts/AppLayout.vue (.muted, .truncate, .num)
- *     - src/components/shared/ModelLogo.vue (.muted)
- *     - src/components/base/Pagination.vue (.muted, .faint)
- *     - src/views/user/Dashboard.vue (.muted, .truncate, .num, .text-danger, .mono)
- *     - src/views/user/Keys.vue (.muted, .faint, .num, .nowrap)
- *     - src/views/user/Settings.vue (.muted, .num)
- *     - src/views/user/Usage.vue (.muted, .num, .nowrap, .mono)
- *     - src/views/user/Pricing.vue (.muted, .num, .nowrap, .mono)
- *     - src/views/auth/Register.vue (.faint, .text-success)
- *     - src/views/NotFound.vue (.muted)
- *     - src/views/admin/Overview.vue (.num, .mono)
- *     - src/views/admin/Users.vue (.muted, .text-success, .num, .text-danger, .nowrap)
- *     - src/components/admin/users/UserBalanceModal.vue (.muted, .num)
- *     - src/components/admin/users/UserAlias.vue, UserPasswordModal.vue, UserTagModal.vue (.muted)
- *     - src/components/admin/overview/RechargeRecordsModal.vue (.muted, .num, .text-success, .text-danger)
- *     - src/views/admin/Codes.vue (.muted, .faint, .num, .nowrap, .mono)
- *     - src/views/admin/Prices.vue (.muted, .faint, .num, .nowrap, .mono)
- *     - src/views/admin/Settings.vue (.mono)
- *     - src/views/user/billing.vue (.muted, .num, .text-danger)
- *     - src/components/billing/RedeemCard.vue (.muted, .mono)
- *     - src/components/shared/TransactionTable.vue (.text-success, .num, .text-danger, .nowrap, .mono)
- * ==============================================================================
- */
-
 *,
 *::before,
 *::after {

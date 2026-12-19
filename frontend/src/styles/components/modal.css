@@ -1,19 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 弹窗与对话框 (Modals & Overlays)
- * 文件路径: styles/components/modal.css
- * 职责描述:
- *   定义固定蒙层背景 (.modal-overlay)、
- *   模态对话框容器 (.modal, .modal.wide, .modal.xwide)、
- *   对话框头部 (.modal-header)、标题 (.modal-title)、
- *   滚动主体 (.modal-body)、底部按钮操作区 (.modal-footer)、
- *   打开 / 关闭过渡 (.dialog-enter-* / .dialog-leave-*，从触发按钮放大、缩回触发按钮)，
- *
- * 使用该样式的组件 / 页面:
- *   - src/components/base/Modal.vue (统一对话框组件封装，所有页面弹窗均基于此组件)
- * ==============================================================================
- */
-
 .modal-overlay {
   position: fixed;
   inset: 0;

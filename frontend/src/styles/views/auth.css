@@ -1,21 +1,3 @@
-/**
- * ==============================================================================
- * 样式模块: 认证页面专属样式 (Authentication Views: Login / Register)
- * 文件路径: styles/views/auth.css
- * 职责描述:
- *   定义登录与注册页面的双栏分屏布局 (.auth)、左侧品牌营销区 (.auth-brand,
- *   .auth-hero, .auth-eyebrow, .auth-highlight, .auth-art, .auth-points, .auth-copy)、
- *   右侧登录/注册表单面板 (.auth-panel, .auth-card, .auth-title, .auth-sub, .auth-foot)
- *   以及专属按钮/输入框尺寸微调。
- *
- * 使用该样式的组件 / 页面:
- *   - src/layouts/AuthLayout.vue (.auth, .auth-brand, .auth-copy, .auth-panel, .auth-card, .auth-mobile-logo)
- *   - src/components/auth/AuthHero.vue (.auth-hero, .auth-eyebrow, .auth-highlight, .auth-art, .auth-points, .auth-point-icon, .auth-point-title, .auth-point-desc)
- *   - src/views/auth/Login.vue (.auth-title, .auth-sub, .auth-foot)
- *   - src/views/auth/Register.vue (.auth-title, .auth-sub, .auth-foot)
- * ==============================================================================
- */
-
 .auth {
   min-height: 100vh;
   display: grid;
