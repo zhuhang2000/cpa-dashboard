@@ -27,6 +27,7 @@ export const TxType = {
   ADMIN: 'admin',
   BONUS: 'bonus',
   INVITE: 'invite',
+  REBATE: 'rebate',
 }
 
 // Label and badge tone (badge-<tone>, '' for neutral) of each value, shown by <StatusBadge>.
@@ -69,6 +70,7 @@ export const TX_TYPES = {
   [TxType.ADMIN]: { label: '管理员调整', tone: 'info' },
   [TxType.BONUS]: { label: '管理员赠送', tone: 'accent' },
   [TxType.INVITE]: { label: '邀请赠金', tone: 'accent' },
+  [TxType.REBATE]: { label: '首充返利', tone: 'accent' },
 }
 
 // Where a model's selling price comes from (PriceBook.resolve in the backend).

@@ -1,8 +1,8 @@
 <template>
   <button
     type="button"
-    class="btn btn-ghost btn-sm"
-    :class="{ 'btn-icon': !label }"
+    class="btn"
+    :class="[primary ? 'btn-primary' : 'btn-ghost btn-sm', { 'btn-icon': !label }]"
     :title="label || '复制'"
     @click.stop="copy"
   >
@@ -23,6 +23,7 @@ const props = defineProps({
   // 字符串直接复制；函数需返回 Promise（如按需拉取的密钥），失败时由其自行提示并返回空值
   text: { type: [String, Function], required: true },
   label: { type: String, default: '' },
+  primary: Boolean,
 })
 
 const copied = ref(false)
