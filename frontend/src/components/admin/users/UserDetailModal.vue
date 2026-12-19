@@ -87,14 +87,7 @@
           :models="calls.models"
           @change="calls.load(1)"
         />
-        <div v-if="calls.loading && !calls.items.length" class="card-body stack" style="gap: 10px">
-          <div v-for="i in 6" :key="i" class="skeleton" style="height: 34px" />
-        </div>
-        <EmptyState v-else-if="!calls.items.length" icon="activity" title="没有符合条件的调用记录" />
-        <UsageLogTable v-else :items="calls.items" />
-        <div v-if="calls.total" class="card-footer">
-          <Pagination :page="calls.page" :total="calls.total" :page-size="calls.page_size" @change="calls.load" />
-        </div>
+        <UsageLogTable :list="calls" />
       </div>
     </div>
     <template #footer>
@@ -115,7 +108,6 @@ import CopyButton from '@/components/base/CopyButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
-import Pagination from '@/components/base/Pagination.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
 import TransactionTable from '@/components/shared/TransactionTable.vue'
 import UsageFilters, { usageFilters, usageQuery } from '@/components/shared/UsageFilters.vue'

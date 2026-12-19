@@ -7,15 +7,18 @@ import { toast } from '@/toast'
 // (such as batches) can seed them through `extra`.
 export function usePagedList(fetchPage, query = () => ({}), extra = {}) {
   const list = reactive({ items: [], total: 0, page: 1, page_size: 20, loading: false, ...extra, load })
+  let sequence = 0
 
   async function load(page = list.page) {
+    const request = ++sequence
     list.loading = true
     try {
-      Object.assign(list, await fetchPage({ ...query(), page }))
+      const data = await fetchPage({ ...query(), page })
+      if (request === sequence) Object.assign(list, data)
     } catch (e) {
-      toast.error(e.message)
+      if (request === sequence) toast.error(e.message)
     } finally {
-      list.loading = false
+      if (request === sequence) list.loading = false
     }
   }
 

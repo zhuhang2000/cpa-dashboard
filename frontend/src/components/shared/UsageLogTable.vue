@@ -1,5 +1,9 @@
 <template>
-  <div class="table-wrap">
+  <div v-if="list.loading && !list.items.length" class="card-body stack" style="gap: 10px">
+    <div v-for="i in 6" :key="i" class="skeleton" style="height: 34px" />
+  </div>
+  <EmptyState v-else-if="!list.items.length" icon="activity" title="没有符合条件的调用记录" :desc="emptyDesc" />
+  <div v-else class="table-wrap">
     <table class="table">
       <thead>
         <tr>
@@ -13,7 +17,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="r in items" :key="r.id">
+        <tr v-for="r in list.items" :key="r.id">
           <td class="nowrap num" :title="dateTime(r.ts, { seconds: true })">{{ shortTime(r.ts) }}</td>
           <td class="nowrap">{{ r.key_name }}</td>
           <td>
@@ -46,14 +50,19 @@
       </tbody>
     </table>
   </div>
+  <div v-if="list.total" class="card-footer">
+    <Pagination :page="list.page" :total="list.total" :page-size="list.page_size" @change="list.load" />
+  </div>
 </template>
 
 <script setup>
+import EmptyState from '@/components/base/EmptyState.vue'
+import Pagination from '@/components/base/Pagination.vue'
 import { dateTime, duration, money, num, tokens } from '@/utils/format'
 
-// One page of usage records, shared by the usage page and the admin user detail.
 defineProps({
-  items: { type: Array, required: true },
+  list: { type: Object, required: true },
+  emptyDesc: { type: String, default: '' },
 })
 
 function shortTime(ms) {
