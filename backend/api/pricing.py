@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import current_user, get_connection, get_runtime, json_body, require_admin
 from core.db import now_ms
-from services import christmas, pricing
+from services import pricing, promotions
 
 router = APIRouter(tags=["pricing"])
 
@@ -18,8 +18,11 @@ def list_prices(
 ):
     user_discount = None
     if user is not None:
-        discount = christmas.load_model_discounts(conn, runtime.cfg["tz_offset_minutes"])
-        user_discount = discount(user["id"], now_ms())
+        now = now_ms()
+        discount = promotions.load_model_discounts(
+            conn, runtime.cfg["tz_offset_minutes"], now, now, user_id=user["id"]
+        )
+        user_discount = discount(user["id"], now)
     return pricing.list_prices(
         conn, runtime.worker.cpamp_prices(), runtime.cfg["currency_symbol"], user_discount
     )

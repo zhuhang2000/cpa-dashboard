@@ -16,7 +16,7 @@ from api.dependencies import (
     set_session_cookie,
 )
 from core.constants import Role
-from services import accounts, api_keys, christmas
+from services import accounts, api_keys, honors
 from services.billing import money
 
 router = APIRouter(tags=["accounts"], dependencies=[Depends(current_user)])
@@ -37,8 +37,12 @@ def user_public(row):
     }
 
 
-def _session_user(conn, row):
-    return {**user_public(row), "christmas_tree": christmas.has_tree(conn, row["id"])}
+def _session_user(row):
+    return {
+        **user_public(row),
+        "equipped_badge": row["equipped_badge"],
+        "equipped_title": row["equipped_title"],
+    }
 
 
 # ---- User endpoints ----
@@ -62,7 +66,7 @@ def register(
         request.headers.get("User-Agent", ""),
     )
     set_session_cookie(request, response, token, max_age)
-    return {"user": _session_user(conn, row)}
+    return {"user": _session_user(row)}
 
 
 @router.post("/api/auth/login")
@@ -82,7 +86,7 @@ def login(
         request.headers.get("User-Agent", ""),
     )
     set_session_cookie(request, response, token, max_age)
-    return {"user": _session_user(conn, row)}
+    return {"user": _session_user(row)}
 
 
 @router.post("/api/auth/logout")
@@ -96,14 +100,28 @@ def logout(request: Request, response: Response, conn=Depends(get_connection)):
 def get_me(user=Depends(current_user), conn=Depends(get_connection)):
     if user is None:
         return {"user": None, "key_count": 0}
-    return {"user": _session_user(conn, user), "key_count": api_keys.count_live(conn, user["id"])}
+    return {"user": _session_user(user), "key_count": api_keys.count_live(conn, user["id"])}
 
 
 @router.put("/api/user/profile")
 def update_profile(
     user=Depends(require_user), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    return {"user": _session_user(conn, accounts.update_profile(conn, user["id"], data))}
+    return {"user": _session_user(accounts.update_profile(conn, user["id"], data))}
+
+
+@router.get("/api/user/honors")
+def get_honors(user=Depends(require_user), conn=Depends(get_connection)):
+    """查看已获得的勋章及当前佩戴的勋章和称号。"""
+    return honors.get_status(conn, user["id"])
+
+
+@router.put("/api/user/honors")
+def update_honors(
+    user=Depends(require_user), data: dict = Depends(json_body), conn=Depends(get_connection)
+):
+    """传入 equipped_badge 或 equipped_title，使用勋章标识佩戴，null 卸下，省略则保留。"""
+    return honors.equip(conn, user["id"], data)
 
 
 @router.post("/api/user/password")

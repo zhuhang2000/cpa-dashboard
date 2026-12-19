@@ -9,7 +9,7 @@ business modules.
 import datetime
 
 from core.db import get_setting, now_ms, set_setting, transaction
-from services import accounts, api_keys, billing, christmas, pricing
+from services import accounts, api_keys, billing, pricing, promotions
 
 DAY_MS = 86400000
 KEY_CLOCK_SKEW_MS = 5 * 60 * 1000
@@ -233,11 +233,13 @@ def apply_batch(
     billed = 0
     models = {}
     last_event_at = last_event_at or 0
+    timestamps = [int(row["timestamp_ms"] or 0) for row in rows]
     with transaction(conn):
-        discount = christmas.load_model_discounts(conn, tz_offset_minutes)
-        for row in rows:
+        discount = promotions.load_model_discounts(
+            conn, tz_offset_minutes, min(timestamps), max(timestamps)
+        )
+        for row, ts in zip(rows, timestamps):
             model = (row["model"] or row["requested_model"] or "").strip() or "unknown"
-            ts = int(row["timestamp_ms"] or 0)
             last_event_at = max(last_event_at, ts)
             entry = models.setdefault(model, [0, 0])
             entry[0] = max(entry[0], ts)

@@ -210,6 +210,35 @@ CREATE TABLE christmas_claims (
 );
 """
 
+SCHEMA_V12 = """
+ALTER TABLE users ADD COLUMN equipped_badge TEXT;
+ALTER TABLE users ADD COLUMN equipped_title TEXT;
+CREATE TABLE user_honors (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    honor_id TEXT NOT NULL,
+    earned_at INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    PRIMARY KEY (user_id, honor_id)
+);
+
+-- Preserve the badge previously displayed for all seven official check-ins.
+INSERT INTO user_honors (user_id, honor_id, earned_at, source)
+SELECT user_id, 'tree', MAX(claimed_at), event_id
+FROM christmas_claims
+WHERE event_id = 'christmas-2026'
+  AND gift_id IN ('2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22',
+                  '2026-12-23', '2026-12-24', '2026-12-25')
+GROUP BY user_id, event_id
+HAVING COUNT(*) = 7;
+UPDATE users SET equipped_badge = 'tree'
+WHERE id IN (SELECT user_id FROM user_honors WHERE honor_id = 'tree');
+"""
+
+SCHEMA_V13 = """
+ALTER TABLE christmas_claims RENAME TO event_claims;
+CREATE INDEX idx_event_claims_gift ON event_claims(event_id, gift_id);
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -222,6 +251,8 @@ MIGRATIONS = [
     SCHEMA_V9,
     SCHEMA_V10,
     SCHEMA_V11,
+    SCHEMA_V12,
+    SCHEMA_V13,
 ]
 
 

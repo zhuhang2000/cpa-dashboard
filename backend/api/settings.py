@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import get_connection, get_runtime, json_body, require_admin
 from core.constants import VERSION
+from services.events import checkin
 from services.notices import latest_at
 
 router = APIRouter(tags=["settings"])
@@ -23,6 +24,7 @@ def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
         "currency_symbol": cfg["currency_symbol"],
         "max_keys_per_user": cfg["max_keys_per_user"],
         "credit_ratio": cfg["credit_ratio"],
+        "checkin": checkin.schedule(cfg["tz_offset_minutes"]),
         "version": VERSION,
     }
 

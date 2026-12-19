@@ -18,6 +18,8 @@ EXPECTED_ROUTES = {
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
     ("GET", "/api/user/me"),
+    ("GET", "/api/user/honors"),
+    ("PUT", "/api/user/honors"),
     ("PUT", "/api/user/profile"),
     ("POST", "/api/user/password"),
     ("GET", "/api/keys"),
@@ -30,9 +32,9 @@ EXPECTED_ROUTES = {
     ("GET", "/api/usage/export"),
     ("GET", "/api/billing/transactions"),
     ("POST", "/api/billing/redeem"),
-    ("GET", "/api/christmas/status"),
-    ("POST", "/api/christmas/claim"),
-    ("GET", "/api/admin/users/{user_id}/christmas"),
+    ("GET", "/api/events/{event_id}/status"),
+    ("POST", "/api/events/{event_id}/claim"),
+    ("GET", "/api/admin/users/{user_id}/events/{event_id}"),
     ("GET", "/api/admin/overview"),
     ("GET", "/api/admin/users"),
     ("POST", "/api/admin/users/archive"),
@@ -159,6 +161,11 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     user_id = registered["user"]["id"]
     me, _ = call(user, "GET", "/api/user/me")
     assert me["user"]["id"] == user_id and me["user"]["balance"] == 0
+    honors, _ = call(user, "GET", "/api/user/honors")
+    assert honors == {"items": [], "equipped_badge": None, "equipped_title": None}
+    call(user, "PUT", "/api/user/honors", expected=403, json={"equipped_badge": "tree"})
+    cleared, _ = call(user, "PUT", "/api/user/honors", json={"equipped_title": None})
+    assert cleared == honors
     profile, _ = call(user, "PUT", "/api/user/profile", json={"email": "updated@example.test"})
     assert profile["user"]["email"] == "updated@example.test"
     call(
@@ -417,15 +424,18 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     assert me["user"]["balance"] == 12 and me["user"]["total_spent"] == 3
     assert me["user"]["total_recharge"] == 15
 
-    calendar, _ = call(user, "GET", "/api/christmas/status")
+    event_id = next(event["event_id"] for event in status["checkin"]["events"] if event["active"])
+    event_route = "/api/events/{event_id}"
+    event_path = event_route.format(event_id=event_id)
+    calendar, _ = call(user, "GET", f"{event_path}/status", route=f"{event_route}/status")
     assert calendar["active"] and len(calendar["days"]) == 7
-    gift = {"event_id": calendar["event_id"], "gift_id": calendar["days"][0]["gift_id"]}
-    claim, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    gift = {"gift_id": calendar["days"][0]["gift_id"]}
+    claim, _ = call(user, "POST", f"{event_path}/claim", route=f"{event_route}/claim", json=gift)
     assert not claim["already_claimed"] and claim["amount"] == 2.88 and claim["balance"] == 14.88
-    retry, _ = call(user, "POST", "/api/christmas/claim", json=gift)
+    retry, _ = call(user, "POST", f"{event_path}/claim", route=f"{event_route}/claim", json=gift)
     assert retry["already_claimed"] and retry["amount"] == claim["amount"]
-    activity = f"/api/admin/users/{user_id}/christmas"
-    route = "/api/admin/users/{user_id}/christmas"
+    route = "/api/admin/users/{user_id}/events/{event_id}"
+    activity = route.format(user_id=user_id, event_id=event_id)
     call(user, "GET", activity, expected=403, route=route)
     official, _ = call(admin, "GET", activity, route=route)
     assert official["claimed_days"] == 1 and official["total_amount"] == 2.88
@@ -514,7 +524,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
     cfg = deepcopy(load_config())
     local_day = datetime.fromisoformat("2026-12-19T12:00:00+00:00")
     timestamp = int(local_day.timestamp() * 1000) - cfg["tz_offset_minutes"] * 60000
-    monkeypatch.setattr("services.christmas.now_ms", lambda: timestamp)
+    monkeypatch.setattr("services.events.checkin.now_ms", lambda: timestamp)
     cfg["data_dir"] = str(tmp_path / "portal")
     cfg["frontend_dir"] = str(tmp_path)
     usage_db = str(tmp_path / "cpamp.sqlite")
@@ -584,7 +594,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 52
+    assert len(EXPECTED_ROUTES) == 54
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
