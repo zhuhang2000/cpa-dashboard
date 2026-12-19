@@ -89,8 +89,8 @@ def recent_models(conn, cursor):
         dict(row)
         for row in conn.execute(
             "SELECT model, MAX(timestamp_ms) AS last_ms, COUNT(*) AS calls FROM usage_events "
-            "WHERE id > ? GROUP BY model",
-            (max(cursor - 50000, 0),),
+            "WHERE id > ? AND id <= ? GROUP BY model",
+            (max(cursor - 50000, 0), cursor),
         )
     ]
 
