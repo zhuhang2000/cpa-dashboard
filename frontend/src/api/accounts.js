@@ -14,6 +14,7 @@ export const accountsApi = {
   changePassword: (body) => http.post('/api/user/password', body),
 
   adminListUsers: (query) => http.get('/api/admin/users', query),
+  adminListInvites: (id, query) => http.get(`/api/admin/users/${id}/invites`, query),
   adminArchiveUsers: (body) => http.post('/api/admin/users/archive', body),
   adminTagUsers: (body) => http.post('/api/admin/users/tag', body),
   adminListTags: () => http.get('/api/admin/tags'),

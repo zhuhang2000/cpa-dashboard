@@ -71,6 +71,47 @@
         <TransactionTable :list="ledger" />
       </div>
     </div>
+    <div v-else-if="tab === 'invites'" class="stack">
+      <div class="row detail-toolbar">
+        <span class="muted">直接邀请 {{ invites.total == null ? '—' : num(invites.total) }} 人</span>
+        <button type="button" class="btn btn-sm" :disabled="invites.loading" @click="invites.load()">
+          <Icon name="refresh" :size="15" />刷新
+        </button>
+      </div>
+      <div class="card">
+        <div v-if="invites.loading && !invites.items.length" class="card-body">
+          <div class="skeleton" style="height: 44px" />
+        </div>
+        <EmptyState v-else-if="invites.total == null" icon="alert" title="邀请记录加载失败，请刷新重试" />
+        <EmptyState v-else-if="!invites.total" icon="users" title="该用户暂无邀请记录" />
+        <div v-else class="table-wrap">
+          <table class="table invite-table">
+            <thead>
+              <tr>
+                <th>受邀用户名</th>
+                <th>注册日期</th>
+                <th class="right">累计实际充值</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="friend in invites.items" :key="friend.username">
+                <td class="cell-main invite-name">{{ friend.username }}</td>
+                <td class="num nowrap">{{ date(friend.created_at) }}</td>
+                <td class="right num nowrap">{{ money(friend.total_recharge) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="invites.total > invites.page_size" class="card-footer">
+          <Pagination
+            :page="invites.page"
+            :total="invites.total"
+            :page-size="invites.page_size"
+            @change="invites.load"
+          />
+        </div>
+      </div>
+    </div>
     <UserEvent v-else-if="selectedEvent" :key="selectedEvent.event_id" :user="user" :event="selectedEvent" />
     <div v-else class="stack">
       <div class="row detail-toolbar">
@@ -108,10 +149,12 @@ import CopyButton from '@/components/base/CopyButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
+import Pagination from '@/components/base/Pagination.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
 import TransactionTable from '@/components/shared/TransactionTable.vue'
 import UsageFilters, { usageFilters, usageQuery } from '@/components/shared/UsageFilters.vue'
 import UsageLogTable from '@/components/shared/UsageLogTable.vue'
+import { accountsApi } from '@/api/accounts'
 import { keysApi } from '@/api/api_keys'
 import { billingApi } from '@/api/billing'
 import { usageApi } from '@/api/usage'
@@ -126,6 +169,7 @@ const TABS = [
   { key: 'keys', label: 'API 密钥' },
   { key: 'ledger', label: '余额流水' },
   { key: 'usage', label: '调用记录' },
+  { key: 'invites', label: '邀请记录' },
 ]
 
 const props = defineProps({ user: { type: Object, required: true } })
@@ -145,13 +189,14 @@ const error = ref('')
 let mounted = true
 
 const ledger = usePagedList((query) => billingApi.adminListTransactions(props.user.id, query))
+const invites = usePagedList((query) => accountsApi.adminListInvites(props.user.id, query), undefined, { total: null })
 const callFilters = ref(usageFilters('all'))
 const calls = usePagedList(
   (query) => usageApi.adminUsageLogs(props.user.id, query),
   () => usageQuery(callFilters.value),
   { sum_cost: 0, models: [] },
 )
-const lists = { ledger, usage: calls }
+const lists = { ledger, usage: calls, invites }
 const opened = new Set()
 
 const title = computed(() => (removing.value ? '删除 API 密钥' : `用户详情 · ${props.user.username}`))
@@ -244,6 +289,15 @@ onBeforeUnmount(() => {
 }
 .calls-filters {
   border-bottom: 1px solid var(--border);
+}
+.invite-name {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .invite-table th,
+  .invite-table td {
+    padding-inline: 8px;
+  }
 }
 .key-card {
   display: flex;
