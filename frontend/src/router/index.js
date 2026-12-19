@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { setUnauthorizedHandler } from '@/api/http'
-import { canOpen, ensureStatus, ensureUser, siteStore, sessionStore } from '@/stores'
+import { canOpen, ensureStatus, ensureUser, setUser, siteStore, sessionStore } from '@/stores'
 import { routes } from './routes'
 
 const router = createRouter({
@@ -46,7 +46,7 @@ router.afterEach((to) => {
 // Session expired mid-use: drop the user and go to the login page.
 setUnauthorizedHandler(() => {
   if (!sessionStore.user) return
-  sessionStore.user = null
+  setUser(null)
   if (!router.currentRoute.value.meta.guest) router.replace('/login')
 })
 

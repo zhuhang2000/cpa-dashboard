@@ -91,16 +91,7 @@ import Icon from '@/components/base/Icon.vue'
 import NoticeBell from '@/components/notices/NoticeBell.vue'
 import { usePopover } from '@/composables/usePopover'
 import { ROLES } from '@/constants'
-import {
-  canOpen,
-  logout,
-  refreshUser,
-  siteStore,
-  sessionStore,
-  themeStore,
-  toggleChristmas,
-  toggleTheme,
-} from '@/stores'
+import { canOpen, logout, siteStore, sessionStore, themeStore, toggleChristmas, toggleTheme } from '@/stores'
 import { money } from '@/utils/format'
 
 const HonorDisplay = defineAsyncComponent(() => import('@/components/honors/HonorDisplay.vue'))
@@ -137,7 +128,6 @@ watch(
   () => route.fullPath,
   () => {
     navOpen.value = false
-    refreshUser({ throttle: 8000 })
   },
 )
 

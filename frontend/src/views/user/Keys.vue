@@ -184,7 +184,7 @@ import Modal from '@/components/base/Modal.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
 import { keysApi } from '@/api/api_keys'
 import { KEY_STATES, KeyStatus } from '@/constants'
-import { refreshUser, siteStore, sessionStore } from '@/stores'
+import { siteStore, sessionStore } from '@/stores'
 import { currency, date, dateTime, fromInputDate, money, num, relative, toInputDate } from '@/utils/format'
 import { toast } from '@/toast'
 
@@ -209,9 +209,11 @@ function quotaClass(k) {
 }
 
 async function load() {
+  const userId = sessionStore.user?.id
   loading.value = true
   try {
     const data = await keysApi.listKeys()
+    if (sessionStore.user?.id !== userId) return
     items.value = data.items
     maxKeys.value = data.max_keys
     sessionStore.keyCount = data.items.length
@@ -302,7 +304,6 @@ async function remove() {
 }
 
 onMounted(async () => {
-  refreshUser()
   await load()
   if (route.query.create) {
     router.replace({ query: {} })

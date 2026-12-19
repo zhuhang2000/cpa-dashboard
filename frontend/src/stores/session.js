@@ -19,31 +19,45 @@ export const sessionStore = reactive({
   },
 })
 
-let userLoaded = false
+const REFRESH_INTERVAL = 8000
+let lastRefresh = null
+let pending = null
+
 export async function ensureUser() {
-  if (userLoaded) return sessionStore.user
+  if (lastRefresh !== null && (!sessionStore.user || Date.now() - lastRefresh < REFRESH_INTERVAL)) {
+    return sessionStore.user
+  }
   return refreshUser()
 }
 
-let lastRefresh = 0
-export async function refreshUser({ throttle = 0 } = {}) {
-  if (throttle && Date.now() - lastRefresh < throttle) return sessionStore.user
-  lastRefresh = Date.now()
-  try {
-    const data = await accountsApi.getMe()
-    sessionStore.user = data.user || null
-    sessionStore.keyCount = data.key_count || 0
-  } catch (e) {
-    if (e.status === 401) sessionStore.user = null
-    else if (!userLoaded) sessionStore.user = null
-  }
-  userLoaded = true
-  return sessionStore.user
+export function refreshUser({ force = false } = {}) {
+  if (pending && !force) return pending
+  const request = accountsApi
+    .getMe()
+    .catch((e) => (e.status === 401 ? { user: null } : null))
+    .then((data) => {
+      // A balance change or account switch can invalidate an earlier response.
+      if (pending !== request) return sessionStore.user
+      pending = null
+      lastRefresh = Date.now()
+      if (data) {
+        sessionStore.user = data.user || null
+        sessionStore.keyCount = data.key_count || 0
+      }
+      return sessionStore.user
+    })
+  pending = request
+  return request
 }
 
 export function setUser(user) {
+  if (!user || user.id !== sessionStore.user?.id) {
+    pending = null
+    sessionStore.keyCount = 0
+    // Login and registration omit key_count. Fetch it on the next navigation.
+    lastRefresh = user ? null : Date.now()
+  }
   sessionStore.user = user
-  userLoaded = true
 }
 
 export function canOpen(meta) {
@@ -57,6 +71,5 @@ export async function logout() {
   } catch {
     /* ignore */
   }
-  sessionStore.user = null
-  userLoaded = true
+  setUser(null)
 }

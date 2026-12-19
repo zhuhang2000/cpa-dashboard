@@ -57,14 +57,11 @@ const tx = usePagedList(billingApi.listTransactions)
 
 // A redeemed code changes the balance and adds a ledger entry.
 function onRedeemed() {
-  refreshUser()
+  refreshUser({ force: true })
   tx.load(1)
 }
 
-onMounted(() => {
-  refreshUser()
-  tx.load(1)
-})
+onMounted(() => tx.load(1))
 </script>
 
 <style scoped>

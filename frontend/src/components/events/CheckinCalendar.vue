@@ -125,7 +125,7 @@ async function open(event, gift) {
     try {
       const result = await eventsApi.claim(props.eventId, gift.gift_id)
       calendar.value = result.calendar
-      refreshUser()
+      refreshUser({ force: true })
       if (result.already_claimed || !calendar.value.active) return
       gift = result
     } catch (e) {

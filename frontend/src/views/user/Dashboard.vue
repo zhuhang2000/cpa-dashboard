@@ -204,7 +204,7 @@ import Icon from '@/components/base/Icon.vue'
 import StatCard from '@/components/base/StatCard.vue'
 import ClaudeGuide from '@/components/onboarding/ClaudeGuide.vue'
 import { usageApi } from '@/api/usage'
-import { refreshUser, siteStore, sessionStore } from '@/stores'
+import { siteStore, sessionStore } from '@/stores'
 import { currency, dayLabel, money, num, tokens } from '@/utils/format'
 import { toast } from '@/toast'
 
@@ -250,10 +250,7 @@ function setDays(d) {
   load()
 }
 
-onMounted(() => {
-  refreshUser()
-  load()
-})
+onMounted(load)
 </script>
 
 <style scoped>
