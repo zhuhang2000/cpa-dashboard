@@ -45,7 +45,6 @@ backend/
 ├── api/              # HTTP 适配
 ├── services/         # 六个业务域的规则和数据库操作
 ├── integrations/     # 外部系统适配
-├── config/           # 唯一 config.json，首次生成，不入库
 ├── requirements/     # base.txt、dev.txt
 ├── docs/             # architecture.md
 ├── tests/
@@ -64,11 +63,11 @@ backend/
 | `integrations/` | 外部协议、字段适配、外部数据库读取 | 门户权限、余额决策、HTTP 接口响应 |
 | `runtime/sync.py` | 线程生命周期、同步状态、重试和外部操作编排 | SQL、直接修改余额或用量表 |
 | `core/db.py` | SQLite 连接、事务、建表迁移、通用 settings 存取 | 账户、订单、模型等具体业务流程 |
-| `core/config.py` | 首次生成配置、读取固定文件、解析路径 | 管理后台可编辑设置的缓存和更新 |
+| `core/config.py` | 读取 `.env`、转换配置值、解析路径 | 管理后台可编辑设置的缓存和更新 |
 | `core/security.py` | 密码哈希、随机令牌、进程内限流 | 数据库会话操作 |
 | `core/errors.py` | 预期业务错误及现有公开错误信息 | 依赖 HTTP 框架的异常类型 |
 | `core/constants.py` | 稳定角色、状态、版本、时间常量 | 会随请求变化的数据 |
-| `config/config.json` | 唯一可编辑的部署配置 | Python 配置加载代码、数据库数据 |
+| `core/.env` | 部署配置，模板见 `core/.env.example` | Python 配置加载代码、数据库数据 |
 | `requirements/` | 生产与开发依赖的版本清单 | 应用设置 |
 | `docs/` | 架构和维护说明 | 可执行代码 |
 | `tests/` | 可重复运行的自动化测试 | 真实配置、服务器密钥和真实数据 |
@@ -87,7 +86,7 @@ backend/
 | `billing.py` | 金额转换、余额增减、流水、兑换码；`users` 金额字段、`transactions`、`redeem_codes` | 兑换规则、调账 |
 | `pricing.py` | 模型价格、价格选择、费用计算、模型目录和隐藏；`model_prices`、`seen_models`、隐藏模型设置 | 定价规则、展示模型、价格覆盖 |
 | `usage.py` | 用量入库与去重、同步游标、明细、用户统计和运营报表；`usage_logs`、游标设置 | 新统计维度、导出字段、用量事件处理 |
-| `settings.py` | 管理后台允许修改的设置及缓存；运行时设置记录 | 注册开关、价格折扣 |
+| `settings.py` | 管理后台允许修改的设置及缓存 | 站点名称、公开 API 地址、注册开关 |
 
 表不是拆分文件的单位。例如余额和用户身份同在 `users` 表，但余额写入统一由 `billing` 处理。报表需要跨表读取时由 `usage` 聚合；跨业务写入要调用所属服务的函数。
 
@@ -116,7 +115,7 @@ accounts、billing、pricing、settings → core / integrations（按需）
 | 用户增加一个资料字段 | `core/db.py` 增加迁移；`services/accounts.py` 读写；`api/accounts.py` 输出 | 注册、资料更新、管理员用户列表、旧数据库升级 |
 | 密钥增加新限制 | `services/api_keys.py` 生命周期和统一 `state`；`api/api_keys.py` 参数/输出 | 列表显示与 CPA 同步是否采用同一状态规则 |
 | 增加一个统计图 | `services/usage.py` 查询；`api/usage.py` 返回字段 | 时间边界、空日期、分页或数据范围 |
-| 管理后台增加设置 | `services/settings.py` 可编辑项；必要时补充首次配置生成字段 | 旧配置处理、数据库持久化、缓存刷新 |
+| 管理后台增加设置 | `services/settings.py` 的可编辑项、`core/config.py` 和 `core/.env.example` | 旧配置处理、数据库持久化、缓存刷新 |
 | CPAMP 新增一种事件字段 | `integrations/cpamp.py` 读取/兼容；`services/usage.py` 处理；必要时 `core/db.py` 迁移 | 旧版 CPAMP 缺字段时的行为、重复导入 |
 | 增加命令行操作 | `runtime/cli.py` 新子命令并调用对应服务 | 和 HTTP 操作共享核心规则、退出码与输出 |
 
@@ -137,15 +136,13 @@ accounts、billing、pricing、settings → core / integrations（按需）
 
 ## 配置与路径
 
-唯一部署配置是 `backend/config/config.json`，由 `core.config.load_config()` 读取。首次执行 `python server.py init-config` 或普通启动时，若文件不存在，就用 `core/config.py` 中的 `DEFAULTS` 生成完整文件；文件存在后直接读取，修改文件并重启服务生效。
+CLI 和 ASGI 默认通过 `core.config.load_config()` 读取 `backend/core/.env`。首次部署时复制 `backend/core/.env.example` 为 `backend/core/.env`，按部署环境修改。后续修改文件需要重启服务。
 
-`DEFAULTS` 用于首次生成和字段完整性校验，已有配置不会在加载时与它合并。新增部署字段时，需要明确已有配置如何补充该字段。CLI 和 ASGI 使用同一个固定文件。
+`python server.py init-config` 只在文件缺失时创建空的 `core/.env`，已有内容保持不变。启动前需要按模板填好配置。
 
-`data_dir`、`frontend_dir` 和相对的 `cpamp.usage_db` 都以 `backend/config/` 为基准。首次生成的 `../data` 与 `../../frontend/dist` 分别指向 `backend/data/` 与前端构建目录。本地模拟服务使用同一文件中的 `../data-dev` 和 `../data-dev/cpamp/usage.sqlite`。
+`DATA_DIR`、`FRONTEND_DIR` 和 `NODE<N>_CPAMP_USAGE_DB` 的相对路径以 `.env` 所在目录为基准。模板中的 `../data` 与 `../../frontend/dist` 分别指向 `backend/data/` 与前端构建目录。
 
-网站名称、注册开关、价格折扣等管理后台功能仍由 `services/settings.py` 保存到数据库；JSON 中的对应字段提供初始值，后台保存的业务设置继续生效。部署连接、密钥和路径等参数在 JSON 文件中维护。
-
-旧版升级时，部署脚本负责一次迁移配置并调整相对路径，运行时不再承担旧位置查找。配置文件不纳入版本管理，也不随发布包覆盖。
+`SITE_NAME`、`PUBLIC_API_BASE` 和 `ALLOW_REGISTER` 提供站点名称、公开 API 地址和注册开关的初始值。管理员在后台保存的设置由 `services/settings.py` 写入数据库并更新缓存，优先于 `.env` 中的对应值。
 
 ## 运行与验证
 
@@ -153,4 +150,4 @@ accounts、billing、pricing、settings → core / integrations（按需）
 
 生产安装使用 `pip install -r requirements/base.txt`，开发安装使用 `pip install -r requirements/dev.txt`；`dev.txt` 通过 `-r base.txt` 包含生产依赖。具体测试、依赖和检查命令在 [README](../../README.md) 中。全部后端测试统一放在 `tests/`，与代码一起纳入版本管理。
 
-数据库仍是配置中 `data_dir` 下的 `portal.sqlite`，HTTP URL 和原有业务子命令保持不变。`init-config` 只生成配置，不初始化数据库或启动服务。静态文件的 ETag、Range 等 HTTP 能力由 Starlette 提供。FastAPI 的生命周期和模块路由用法可参考 [官方生命周期文档](https://fastapi.tiangolo.com/advanced/events/) 与 [多模块应用文档](https://fastapi.tiangolo.com/tutorial/bigger-applications/)。
+数据库位于 `DATA_DIR` 下的 `portal.sqlite`。`init-config` 不初始化数据库或启动服务。静态文件的 ETag、Range 等 HTTP 能力由 Starlette 提供。FastAPI 的生命周期和模块路由用法可参考 [官方生命周期文档](https://fastapi.tiangolo.com/advanced/events/) 与 [多模块应用文档](https://fastapi.tiangolo.com/tutorial/bigger-applications/)。

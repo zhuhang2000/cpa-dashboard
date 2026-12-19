@@ -58,8 +58,8 @@ class Runtime:
 def create_app(cfg=None, *, runtime=None, start_worker=True):
     """Create an isolated app; lifecycle owns resources and a single sync worker.
 
-    Pass cfg or Runtime for explicit configuration. The factory without arguments
-    reads only backend/config/config.json, creating it on first use if missing.
+    Pass cfg or Runtime for explicit configuration. Otherwise the application
+    reads backend/core/.env at startup.
     Use uvicorn runtime.app:create_app --factory.
     """
 

@@ -28,7 +28,7 @@ class FrontendFiles(StaticFiles):
         if not (root / "index.html").is_file():
             return HTMLResponse(
                 "<h3>前端尚未构建</h3><p>请在 frontend/ 目录执行 <code>npm install && npm run build</code>，"
-                "或检查 config.json 中的 frontend_dir：%s</p>" % root,
+                "或检查 backend/core/.env 中的 FRONTEND_DIR（当前目录为 %s）</p>" % root,
                 503,
             )
         if "\x00" in path or not (root / path).resolve().is_relative_to(root):

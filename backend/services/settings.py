@@ -1,15 +1,10 @@
-"""Admin-editable settings and their cache, initially read from config/config.json."""
+"""Cached administrator overrides for settings loaded from core/.env."""
 
 import threading
 
 from core.db import get_setting, set_setting
 
-# Settings an admin may change at runtime: name -> (type, path in config.json).
-EDITABLE_SETTINGS = {
-    "site_name": (str, ("site_name",)),
-    "public_api_base": (str, ("public_api_base",)),
-    "allow_register": (bool, ("allow_register",)),
-}
+EDITABLE_SETTINGS = ("site_name", "public_api_base", "allow_register")
 
 
 class RuntimeSettings:
@@ -19,7 +14,6 @@ class RuntimeSettings:
         self._runtime = None
         self._runtime_lock = threading.Lock()
 
-    # -- runtime settings ----------------------------------------------------------
     def _runtime_settings(self):
         with self._runtime_lock:
             if self._runtime is None:
@@ -31,14 +25,9 @@ class RuntimeSettings:
             return self._runtime
 
     def get(self, name):
-        runtime = self._runtime_settings()
-        if name in runtime:
-            return runtime[name]
-        kind, path = EDITABLE_SETTINGS[name]
-        value = self.cfg
-        for part in path:
-            value = value.get(part) if isinstance(value, dict) else None
-        return kind() if value is None else value
+        if name not in EDITABLE_SETTINGS:
+            raise KeyError(name)
+        return self._runtime_settings().get(name, self.cfg[name])
 
     def all(self):
         return {name: self.get(name) for name in EDITABLE_SETTINGS}

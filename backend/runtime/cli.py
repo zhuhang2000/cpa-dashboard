@@ -115,7 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description="API Portal (CPA user console)")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("serve", help="run the HTTP server (default)")
-    sub.add_parser("init-config", help="create config/config.json if missing, then exit")
+    sub.add_parser("init-config", help="create an empty core/.env if missing, then exit")
     p = sub.add_parser("create-admin", help="create an admin or promote an existing user")
     p.add_argument("username")
     p.add_argument("--password", help="non-interactive password (avoid on shared shells)")
@@ -146,7 +146,7 @@ def main():
     try:
         if command == "init-config":
             created = initialize_config()
-            print(f"{'已生成配置' if created else '配置已存在，保留原内容'}: {CONFIG_PATH}")
+            print(f"{'已创建空配置文件' if created else '配置已存在，保留原内容'}: {CONFIG_PATH}")
             return
         cfg = load_config()
     except (OSError, ValueError) as exc:
