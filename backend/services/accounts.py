@@ -253,6 +253,32 @@ def change_password(conn, user, data, keep_session):
 # ---- Administrator operations ----
 
 
+def list_admin_invites(conn, user_id, page, size, offset):
+    """Direct invitees with their lifetime recharge totals, excluding gifts."""
+    get(conn, user_id)
+    total = conn.execute(
+        "SELECT COUNT(*) AS total FROM users WHERE invited_by = ?", (user_id,)
+    ).fetchone()["total"]
+    rows = conn.execute(
+        "SELECT username, created_at, total_recharge_micro FROM users WHERE invited_by = ? "
+        "ORDER BY id DESC LIMIT ? OFFSET ?",
+        (user_id, size, offset),
+    )
+    return {
+        "items": [
+            {
+                "username": row["username"],
+                "created_at": row["created_at"],
+                "total_recharge": billing.money(row["total_recharge_micro"]),
+            }
+            for row in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": size,
+    }
+
+
 def _managed_scope(operator):
     """SQL condition on users u for the accounts operator administers, with its arguments.
 

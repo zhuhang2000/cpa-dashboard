@@ -79,6 +79,7 @@ def test_manager_is_refused_every_other_administrator_action(client, team):
         ("PUT", f"/api/admin/users/{alice}/status", {"status": "banned"}),
         ("POST", f"/api/admin/users/{alice}/password", {"password": "replacement"}),
         ("GET", f"/api/admin/users/{alice}/keys", None),
+        ("GET", f"/api/admin/users/{alice}/invites", None),
         ("GET", f"/api/admin/users/{alice}/usage/logs", None),
         ("GET", "/api/admin/codes", None),
         ("GET", "/api/admin/settings", None),

@@ -175,6 +175,11 @@ def admin_list_users(request: Request, staff=Depends(require_staff), conn=Depend
     return {"items": items, "total": total, "page": page, "page_size": size}
 
 
+@router.get("/api/admin/users/{user_id:int}/invites", dependencies=[Depends(require_admin)])
+def admin_list_invites(user_id: int, request: Request, conn=Depends(get_connection)):
+    return accounts.list_admin_invites(conn, user_id, *pagination(request))
+
+
 @router.post("/api/admin/users/archive")
 def admin_archive_users(
     admin=Depends(require_admin), data: dict = Depends(json_body), conn=Depends(get_connection)

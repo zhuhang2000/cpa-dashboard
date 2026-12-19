@@ -45,6 +45,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/api/admin/users/{user_id}/status"),
     ("PUT", "/api/admin/users/{user_id}/alias"),
     ("GET", "/api/admin/users/{user_id}/keys"),
+    ("GET", "/api/admin/users/{user_id}/invites"),
     ("DELETE", "/api/admin/users/{user_id}/keys/{key_id}"),
     ("POST", "/api/admin/users/{user_id}/balance"),
     ("POST", "/api/admin/users/{user_id}/password"),
@@ -234,6 +235,13 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     assert aliased == {"ok": True}
     users, _ = call(admin, "GET", "/api/admin/users", params={"q": "场景"})
     assert [item["id"] for item in users["items"]] == [user_id]
+    managed_invites, _ = call(
+        admin,
+        "GET",
+        f"/api/admin/users/{user_id}/invites",
+        route="/api/admin/users/{user_id}/invites",
+    )
+    assert managed_invites["items"] == [] and managed_invites["total"] == 0
     extra, _ = call(user, "POST", "/api/keys", json={"name": "unused-admin-cleanup"})
     managed, _ = call(
         admin, "GET", f"/api/admin/users/{user_id}/keys", route="/api/admin/users/{user_id}/keys"
@@ -600,7 +608,7 @@ def test_all_business_endpoints_through_fastapi(tmp_path, monkeypatch):
             for method in operations
             if method in {"get", "post", "put", "patch", "delete"}
         }
-    assert len(EXPECTED_ROUTES) == 56
+    assert len(EXPECTED_ROUTES) == 57
     assert covered == EXPECTED_ROUTES
     assert actual_routes == EXPECTED_ROUTES
     assert len(records) > 39
