@@ -10,7 +10,7 @@ const consolePages = [
   { path: 'usage', component: () => import('@/views/user/Usage.vue'), meta: { title: '用量明细', icon: 'activity' } },
   {
     path: 'billing',
-    component: () => import('@/views/user/billing.vue'),
+    component: () => import('@/views/user/Billing.vue'),
     meta: { title: '充值中心', icon: 'wallet' },
   },
   { path: 'pricing', component: () => import('@/views/user/Pricing.vue'), meta: { title: '模型价格', icon: 'tag' } },
