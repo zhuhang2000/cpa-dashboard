@@ -54,6 +54,20 @@
         placeholder="再次输入密码"
       />
     </div>
+    <div class="field">
+      <label for="reg-invite">邀请码 <span class="faint">（选填）</span></label>
+      <input
+        id="reg-invite"
+        v-model.trim="form.inviteCode"
+        class="input"
+        autocomplete="off"
+        placeholder="请输入邀请码"
+        :aria-describedby="siteStore.status?.invite_bonus ? 'reg-invite-hint' : undefined"
+      />
+      <div v-if="siteStore.status?.invite_bonus" id="reg-invite-hint" class="field-hint">
+        使用邀请码注册，你和邀请人各得 {{ siteStore.status.invite_bonus }} 美元赠金。
+      </div>
+    </div>
     <div v-if="error" class="alert alert-danger" style="margin-bottom: 16px">
       <Icon name="alert" :size="16" />
       <div class="alert-body">{{ error }}</div>
@@ -67,8 +81,8 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/base/Icon.vue'
 import PasswordInput from '@/components/base/PasswordInput.vue'
 import { accountsApi } from '@/api/accounts'
@@ -76,11 +90,20 @@ import { setUser, siteStore } from '@/stores'
 import { toast } from '@/toast'
 
 const router = useRouter()
-const form = reactive({ username: '', email: '', password: '', confirm: '' })
+const route = useRoute()
+const form = reactive({ username: '', email: '', password: '', confirm: '', inviteCode: '' })
 const loading = ref(false)
 const error = ref('')
 // The confirmation field shows and hides together with the password.
 const showPassword = ref(false)
+
+watch(
+  () => route.query.invite,
+  (code) => {
+    form.inviteCode = typeof code === 'string' ? code.trim() : ''
+  },
+  { immediate: true },
+)
 
 const strength = computed(() => {
   const p = form.password
@@ -112,6 +135,7 @@ async function submit() {
       username: form.username,
       email: form.email,
       password: form.password,
+      invite_code: form.inviteCode,
     })
     setUser(data.user)
     toast.success('注册成功，欢迎加入！')

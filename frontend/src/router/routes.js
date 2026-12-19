@@ -15,6 +15,11 @@ const consolePages = [
   },
   { path: 'pricing', component: () => import('@/views/user/Pricing.vue'), meta: { title: '模型价格', icon: 'tag' } },
   {
+    path: 'invite',
+    component: () => import('@/views/user/Invite.vue'),
+    meta: { title: '邀请好友', icon: 'user-plus' },
+  },
+  {
     path: 'settings',
     component: () => import('@/views/user/Settings.vue'),
     meta: { title: '个人设置', icon: 'settings' },

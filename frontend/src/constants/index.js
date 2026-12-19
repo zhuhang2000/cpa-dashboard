@@ -20,7 +20,14 @@ export const RedeemType = { RECHARGE: 'recharge', GIFT: 'gift' }
 // Not stored: the UI shows an unused code past its expiry date as expired.
 export const RedeemState = { EXPIRED: 'expired' }
 
-export const TxType = { REDEEM: 'redeem', REDEEM_GIFT: 'redeem_gift', ONLINE: 'online', ADMIN: 'admin', BONUS: 'bonus' }
+export const TxType = {
+  REDEEM: 'redeem',
+  REDEEM_GIFT: 'redeem_gift',
+  ONLINE: 'online',
+  ADMIN: 'admin',
+  BONUS: 'bonus',
+  INVITE: 'invite',
+}
 
 // Label and badge tone (badge-<tone>, '' for neutral) of each value, shown by <StatusBadge>.
 export const ROLES = {
@@ -61,6 +68,7 @@ export const TX_TYPES = {
   [TxType.ONLINE]: { label: '在线充值', tone: 'success' },
   [TxType.ADMIN]: { label: '管理员调整', tone: 'info' },
   [TxType.BONUS]: { label: '管理员赠送', tone: 'accent' },
+  [TxType.INVITE]: { label: '邀请赠金', tone: 'accent' },
 }
 
 // Where a model's selling price comes from (PriceBook.resolve in the backend).
