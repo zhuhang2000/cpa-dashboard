@@ -131,6 +131,27 @@ def generate_invite_code(conn, user_id):
                 return code
 
 
+def list_invites(conn, user_id, page, size, offset):
+    """List direct signups and sum only the rebates credited to this inviter."""
+    totals = conn.execute(
+        "SELECT (SELECT COUNT(*) FROM users WHERE invited_by = ?) AS invited, "
+        "SUM(amount_micro) AS rebate FROM transactions WHERE user_id = ? AND type = ?",
+        (user_id, user_id, TxType.REBATE),
+    ).fetchone()
+    rows = conn.execute(
+        "SELECT username, created_at FROM users WHERE invited_by = ? "
+        "ORDER BY id DESC LIMIT ? OFFSET ?",
+        (user_id, size, offset),
+    )
+    return {
+        "items": [dict(row) for row in rows],
+        "total": totals["invited"],
+        "total_rebate": billing.money(totals["rebate"]),
+        "page": page,
+        "page_size": size,
+    }
+
+
 def register(conn, data, ip, limiter, allow_register, session_days, user_agent=""):
     """Create the account, credit both sides of an invitation and sign in atomically."""
     if not allow_register:

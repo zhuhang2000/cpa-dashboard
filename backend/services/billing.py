@@ -6,7 +6,7 @@ transaction; apply_credit is the shared primitive for an existing transaction.
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from core.constants import DAY_MS, RedeemStatus, RedeemType, TxType
+from core.constants import DAY_MS, INVITE_REBATE_PERCENT, RedeemStatus, RedeemType, TxType
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
 from core.security import new_redeem_code
@@ -55,12 +55,27 @@ def apply_credit(conn, user_id, amount_micro, tx_type, ref=None, note=None, oper
         "total_recharge_micro = total_recharge_micro + ? WHERE id = ?",
         (amount_micro, recharge, user_id),
     )
-    balance = conn.execute("SELECT balance_micro FROM users WHERE id = ?", (user_id,)).fetchone()[0]
+    user = conn.execute(
+        "SELECT balance_micro, total_recharge_micro, invited_by FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    balance = user["balance_micro"]
     conn.execute(
         "INSERT INTO transactions (user_id, type, amount_micro, balance_after_micro, ref, note, "
         "operator_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (user_id, tx_type, amount_micro, balance, ref, note, operator_id, now_ms()),
     )
+    # Under the transaction's write lock, only the first recharge equals the new lifetime total.
+    if recharge and user["invited_by"] and user["total_recharge_micro"] == recharge:
+        rebate = (recharge * INVITE_REBATE_PERCENT + 50) // 100
+        if rebate:
+            apply_credit(
+                conn,
+                user["invited_by"],
+                rebate,
+                TxType.REBATE,
+                note=f"好友首次充值返利 {INVITE_REBATE_PERCENT}%",
+            )
     return balance
 
 

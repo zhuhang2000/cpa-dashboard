@@ -60,9 +60,11 @@ class TxType:
     ADMIN = "admin"
     BONUS = "bonus"  # administrator and event gifts, including the retired sign-up bonus
     INVITE = "invite"
+    REBATE = "rebate"
     RECHARGE = (REDEEM, ONLINE, ADMIN)  # gifts are excluded from all recharge statistics
 
 
 INVITE_BONUS = 10
+INVITE_REBATE_PERCENT = 5
 VERSION = "1.0.0"
 DAY_MS = 86400000

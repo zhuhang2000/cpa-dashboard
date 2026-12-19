@@ -111,6 +111,11 @@ def generate_invite_code(user=Depends(require_user), conn=Depends(get_connection
     return {"invite_code": accounts.generate_invite_code(conn, user["id"])}
 
 
+@router.get("/api/user/invites")
+def list_invites(request: Request, user=Depends(require_user), conn=Depends(get_connection)):
+    return accounts.list_invites(conn, user["id"], *pagination(request))
+
+
 @router.put("/api/user/profile")
 def update_profile(
     user=Depends(require_user), data: dict = Depends(json_body), conn=Depends(get_connection)

@@ -244,6 +244,10 @@ CREATE UNIQUE INDEX idx_users_invite_code ON users(invite_code) WHERE invite_cod
 ALTER TABLE users ADD COLUMN invited_by INTEGER REFERENCES users(id);
 """
 
+SCHEMA_V15 = """
+CREATE INDEX idx_users_invited_by ON users(invited_by) WHERE invited_by IS NOT NULL;
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -259,6 +263,7 @@ MIGRATIONS = [
     SCHEMA_V12,
     SCHEMA_V13,
     SCHEMA_V14,
+    SCHEMA_V15,
 ]
 
 

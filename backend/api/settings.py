@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends
 
 from api.dependencies import get_connection, get_runtime, json_body, require_admin
-from core.constants import INVITE_BONUS, VERSION
+from core.constants import INVITE_BONUS, INVITE_REBATE_PERCENT, VERSION
 from services.events import checkin
 from services.notices import latest_at
 
@@ -22,6 +22,7 @@ def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
         "notice_latest_at": latest_at(conn),
         "allow_register": settings.get("allow_register"),
         "invite_bonus": INVITE_BONUS,
+        "invite_rebate_percent": INVITE_REBATE_PERCENT,
         "currency_symbol": cfg["currency_symbol"],
         "max_keys_per_user": cfg["max_keys_per_user"],
         "credit_ratio": cfg["credit_ratio"],
