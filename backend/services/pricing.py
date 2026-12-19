@@ -2,13 +2,13 @@
 
 import re
 
+from core.constants import DAY_MS
 from core.db import get_setting, now_ms, set_setting, transaction
 
 MICRO = 1000000
 PER_MILLION = 1000000.0
 CACHE_READ_RATIO = 0.1
 CACHE_WRITE_RATIO = 1.25
-DAY_MS = 86400000
 
 
 # ---- Shared ----
@@ -66,17 +66,28 @@ class Price:
 
 
 def _model_candidates(model):
+    short = model.rsplit("/", 1)[-1]
     seen = []
     for name in (
         model,
         model.lower(),
         re.sub(r"\(.*\)$", "", model).strip(),
-        model.rsplit("/", 1)[-1],
-        model.rsplit("/", 1)[-1].lower(),
+        short,
+        short.lower(),
     ):
         if name and name not in seen:
             seen.append(name)
     return seen
+
+
+def _lookup(candidates, exact, lower):
+    for name in candidates:
+        value = exact.get(name)
+        if value is None:
+            value = lower.get(name.lower())
+        if value is not None:
+            return value
+    return None
 
 
 class PriceBook:
@@ -88,60 +99,42 @@ class PriceBook:
         self.cpamp = cpamp_prices
         self.cpamp_lower = {k.lower(): v for k, v in self.cpamp.items()}
 
-    def cpamp_price(self, model):
-        """Return the official price before the discount, or None."""
-        for name in _model_candidates(model):
-            price = self.cpamp.get(name) or self.cpamp_lower.get(name.lower())
-            if price is not None:
-                return price
-        return None
-
-    def model_discount(self, model, user_discount=None):
-        """Apply the lower of the model and user rates to the official price once."""
-        for name in _model_candidates(model):
-            value = self.discounts.get(name)
-            if value is None:
-                value = self.discounts_lower.get(name.lower())
-            if value is not None:
-                if value < 1:
-                    return value if user_discount is None else min(value, user_discount)
-                break
-        return user_discount
+    def quote(self, model, user_discount=None):
+        """Return the selling price, source, official price and effective discount."""
+        candidates = _model_candidates(model)
+        official = _lookup(candidates, self.cpamp, self.cpamp_lower)
+        if official is None:
+            return None, "none", None, None
+        discount = _lookup(candidates, self.discounts, self.discounts_lower)
+        if discount is None or discount >= 1:
+            discount = user_discount
+        elif user_discount is not None:
+            discount = min(discount, user_discount)
+        if discount is None:
+            return official, "cpamp", official, None
+        return official.scaled(discount), "discount", official, discount
 
     def resolve(self, model, user_discount=None):
-        """Return (Price or None, source), with source discount/cpamp/none."""
-        price = self.cpamp_price(model)
-        if price is not None:
-            discount = self.model_discount(model, user_discount)
-            if discount is not None:
-                return price.scaled(discount), "discount"
-            return price, "cpamp"
-        return None, "none"
+        """Return the price and source used for billing."""
+        return self.quote(model, user_discount)[:2]
 
 
-def load_discounts(conn):
-    return {
-        row["model"]: row["discount"]
-        for row in conn.execute(
-            "SELECT model, discount FROM model_prices WHERE discount IS NOT NULL"
-        )
-    }
-
-
-def build_price_book(conn, cpamp_prices):
-    return PriceBook(load_discounts(conn), cpamp_prices)
+def _load_catalog(conn, cpamp_prices):
+    discounts, notes = {}, {}
+    for model, discount, note in conn.execute("SELECT model, discount, note FROM model_prices"):
+        if discount is not None:
+            discounts[model] = discount
+        if note:
+            notes[model] = note
+    hidden = set(get_setting(conn, "hidden_models", []) or [])
+    return PriceBook(discounts, cpamp_prices), notes, hidden
 
 
 # ---- User operations ----
 
 
 def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
-    book = build_price_book(conn, cpamp_prices)
-    notes = {
-        row["model"]: row["note"]
-        for row in conn.execute("SELECT model, note FROM model_prices WHERE note IS NOT NULL")
-    }
-    hidden = set(get_setting(conn, "hidden_models", []) or [])
+    book, notes, hidden = _load_catalog(conn, cpamp_prices)
     since = now_ms() - 30 * DAY_MS
     models = set(cpamp_prices)
     models.update(
@@ -154,19 +147,17 @@ def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
     for model in sorted(models, key=str.lower):
         if model in hidden:
             continue
-        price, source = book.resolve(model, user_discount)
+        price, source, official, discount = book.quote(model, user_discount)
         if price is None:
             continue
-        official = book.cpamp_price(model)
-        discount = book.model_discount(model, user_discount) if source == "discount" else None
         item = price.as_dict()
         item.update(
             model=model,
-            note=notes.get(model) or "",
+            note=notes.get(model, ""),
             source=source,
             discount=discount,
             # The page shows this struck through next to the discounted price.
-            official=official.as_dict() if source == "discount" and official is not None else None,
+            official=official.as_dict() if discount is not None else None,
         )
         items.append(item)
     return {"items": items, "currency_symbol": currency_symbol}
@@ -176,25 +167,20 @@ def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
 
 
 def admin_list_prices(conn, cpamp_prices):
-    book = build_price_book(conn, cpamp_prices)
-    rows = {r["model"]: r for r in conn.execute("SELECT model, discount, note FROM model_prices")}
+    book, notes, hidden = _load_catalog(conn, cpamp_prices)
     seen = {r["model"]: r for r in conn.execute("SELECT * FROM seen_models")}
-    hidden = set(get_setting(conn, "hidden_models", []) or [])
     items = []
     for model in sorted(set(seen) | set(cpamp_prices), key=str.lower):
-        price, source = book.resolve(model)
-        ref = book.cpamp_price(model)
-        row = rows.get(model)
+        price, source, official, discount = book.quote(model)
         usage = seen.get(model)
-        discount = book.model_discount(model) if source == "discount" else None
         items.append(
             {
                 "model": model,
                 "source": source,
                 "price": price.as_dict() if price else None,
-                "cpamp": ref.as_dict() if ref else None,
+                "cpamp": official.as_dict() if official else None,
                 "discount": discount,
-                "note": (row["note"] or "") if row is not None else "",
+                "note": notes.get(model, ""),
                 "hidden": model in hidden,
                 "last_seen_ms": usage["last_seen_ms"] if usage else None,
                 "calls": usage["calls"] if usage else 0,
@@ -270,6 +256,13 @@ def set_visibility(conn, data):
 
 
 # ---- Sync worker and CLI ----
+
+
+def build_price_book(conn, cpamp_prices):
+    discounts = dict(
+        conn.execute("SELECT model, discount FROM model_prices WHERE discount IS NOT NULL")
+    )
+    return PriceBook(discounts, cpamp_prices)
 
 
 def prices_from_external(raw):

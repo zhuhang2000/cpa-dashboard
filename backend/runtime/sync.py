@@ -152,7 +152,7 @@ class SyncWorker:
             except ValueError as exc:
                 state.update(ok=False, error=str(exc))
                 return
-            book = pricing.build_price_book(conn, self.cpamp_prices())
+            official_prices = self.cpamp_prices()
             cursor = usage.get_cursor(conn, node.id)
             if cursor is None:
                 first_key_ms = api_keys.first_created_at(conn)
@@ -160,7 +160,7 @@ class SyncWorker:
                 cursor = cpamp.initial_cursor(src, before_ms)
                 usage.initialize_cursor(conn, node.id, cursor, cpamp.recent_models(src, cursor))
                 log.info("%s usage cursor initialised at CPAMP event id %s", node.id, cursor)
-            keys = api_keys.billing_owners(conn)
+            book = keys = None
             bill_failed = self.runtime.cfg["pricing"]["bill_failed_requests"]
             batch_size = self.runtime.cfg["cpamp"]["batch_size"]
             billed = 0
@@ -168,6 +168,9 @@ class SyncWorker:
                 rows = cpamp.read_events(src, cursor, batch_size, columns)
                 if not rows:
                     break
+                if book is None:
+                    book = pricing.build_price_book(conn, official_prices)
+                    keys = api_keys.billing_owners(conn)
                 count, last_event_at = usage.apply_batch(
                     conn,
                     node.id,
