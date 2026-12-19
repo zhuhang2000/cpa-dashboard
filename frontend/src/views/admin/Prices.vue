@@ -4,8 +4,8 @@
       <div>
         <h1 class="page-title">模型定价</h1>
         <p class="page-desc">
-          默认按官方价计费，可单独或勾选多个模型批量设置折扣（含缓存与长上下文分档）。售价单位：{{ currency() }} /
-          百万 tokens。
+          默认按官方价计费，可单独或勾选多个模型批量设置折扣（含缓存与长上下文分档）。售价单位：{{ currency() }} / 百万
+          tokens。
         </p>
       </div>
       <div class="page-actions">
@@ -19,10 +19,16 @@
         <div v-if="selected.length" class="row wrap batch-bar">
           <span class="muted">已选 {{ selected.length }} 个</span>
           <button type="button" class="btn btn-sm btn-primary" :disabled="saving" @click="openBatch">批量设折扣</button>
-          <button v-if="hasSelectedDiscount" type="button" class="btn btn-sm" :disabled="saving" @click="resetBatch">
+          <button
+            v-if="hasSelectedDiscount"
+            type="button"
+            class="btn btn-sm"
+            :disabled="saving"
+            @click="applyDiscount(null)"
+          >
             恢复原价
           </button>
-          <button type="button" class="btn btn-sm btn-ghost" @click="selected = []">取消选择</button>
+          <button type="button" class="btn btn-sm btn-ghost" @click="selectAll(false)">取消选择</button>
         </div>
         <span v-else class="muted">{{ filtered.length }} 个模型 · CPAMP 价格库 {{ cpampCount }} 条</span>
       </div>
@@ -103,10 +109,17 @@
               </td>
               <td class="actions">
                 <template v-if="m.cpamp">
-                  <button class="link-btn" @click="openEdit(m)">
+                  <button class="link-btn" :disabled="saving" @click="openEdit(m)">
                     {{ m.discount !== null ? '修改折扣' : '设置折扣' }}
                   </button>
-                  <button v-if="m.discount !== null" class="link-btn danger" @click="resetDiscount(m)">恢复原价</button>
+                  <button
+                    v-if="m.discount !== null"
+                    class="link-btn danger"
+                    :disabled="saving"
+                    @click="applyDiscount(null, m)"
+                  >
+                    恢复原价
+                  </button>
                 </template>
                 <span v-else class="faint">—</span>
               </td>
@@ -194,9 +207,7 @@
             />
             <span class="input-suffix">折</span>
           </div>
-          <div class="field-hint">
-            10 为恢复官方原价，85 折填 8.5，5 折填 5，0 为免费；各模型原有说明保持不变。
-          </div>
+          <div class="field-hint">10 为恢复官方原价，85 折填 8.5，5 折填 5，0 为免费；各模型原有说明保持不变。</div>
         </div>
       </form>
       <template #footer>
@@ -208,7 +219,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
@@ -217,6 +228,7 @@ import ModelLogo from '@/components/shared/ModelLogo.vue'
 import PriceTiers, { usePriceTiers } from '@/components/shared/PriceTiers.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
 import { pricingApi } from '@/api/pricing'
+import { useRowSelection } from '@/composables/useRowSelection'
 import { PRICE_SOURCES } from '@/constants'
 import { currency, discount, num, price, relative } from '@/utils/format'
 import { toast } from '@/toast'
@@ -227,7 +239,6 @@ const loading = ref(false)
 const saving = ref(false)
 const q = ref('')
 const tier = usePriceTiers(() => items.value.map((m) => m.price))
-const selected = ref([])
 const formOpen = ref(false)
 const editingModel = ref('')
 const form = reactive({ discount: 10, note: '' })
@@ -239,22 +250,12 @@ const filtered = computed(() => {
   return term ? items.value.filter((m) => m.model.toLowerCase().includes(term)) : items.value
 })
 const selectableModels = computed(() => filtered.value.filter((m) => m.cpamp).map((m) => m.model))
-const allSelected = computed(
-  () => selectableModels.value.length > 0 && selectableModels.value.every((name) => selected.value.includes(name)),
-)
+const { selected, allSelected, selectAll } = useRowSelection(selectableModels)
 const hasSelectedDiscount = computed(() =>
   items.value.some((m) => selected.value.includes(m.model) && m.discount !== null),
 )
 const editingRow = computed(() => items.value.find((m) => m.model === editingModel.value))
 const previewFactor = computed(() => toDiscountRatio(form.discount))
-
-watch(selectableModels, (names) => {
-  selected.value = selected.value.filter((name) => names.includes(name))
-})
-
-function selectAll(checked) {
-  selected.value = checked ? [...selectableModels.value] : []
-}
 
 function toDiscountRatio(value) {
   if (value === '' || value === null || value === undefined) return null
@@ -295,7 +296,7 @@ function usd(v) {
 
 async function save() {
   const factor = toDiscountRatio(form.discount)
-  if (factor === null) return
+  if (saving.value || factor === null) return
   saving.value = true
   try {
     await pricingApi.adminUpsertPrice({
@@ -313,51 +314,29 @@ async function save() {
   }
 }
 
-async function saveBatch() {
+function saveBatch() {
   const factor = toDiscountRatio(batchDiscount.value)
-  if (factor === null || !selected.value.length) return
-  const value = factor >= 1 ? null : factor
-  saving.value = true
-  try {
-    const { updated } = await pricingApi.adminSetDiscounts({
-      models: [...selected.value],
-      discount: value,
-    })
-    toast.success(
-      value === null
-        ? `已将 ${updated} 个模型恢复官方原价`
-        : `已将 ${updated} 个模型设为 ${value === 0 ? '免费' : discount(value)}`,
-    )
-    selected.value = []
-    batchOpen.value = false
-    await load()
-  } catch (e) {
-    toast.error(e.message)
-  } finally {
-    saving.value = false
-  }
+  if (factor === null) return
+  return applyDiscount(factor >= 1 ? null : factor)
 }
 
-async function resetDiscount(m) {
-  try {
-    await pricingApi.adminSetDiscounts({ models: [m.model], discount: null })
-    toast.success('已恢复官方原价')
-    await load()
-  } catch (e) {
-    toast.error(e.message)
-  }
-}
-
-async function resetBatch() {
-  if (saving.value || !selected.value.length) return
+async function applyDiscount(value, row = null) {
+  const models = row ? [row.model] : [...selected.value]
+  if (saving.value || !models.length) return
   saving.value = true
   try {
-    const { updated } = await pricingApi.adminSetDiscounts({
-      models: [...selected.value],
-      discount: null,
-    })
-    toast.success(`已将 ${updated} 个模型恢复官方原价`)
-    selected.value = []
+    const { updated } = await pricingApi.adminSetDiscounts({ models, discount: value })
+    if (row) {
+      toast.success('已恢复官方原价')
+    } else {
+      toast.success(
+        value === null
+          ? `已将 ${updated} 个模型恢复官方原价`
+          : `已将 ${updated} 个模型设为 ${value === 0 ? '免费' : discount(value)}`,
+      )
+      selectAll(false)
+      batchOpen.value = false
+    }
     await load()
   } catch (e) {
     toast.error(e.message)

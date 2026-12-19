@@ -27,7 +27,7 @@
             <button type="button" class="btn btn-sm" :disabled="saving" @click="openTagging">
               <Icon name="tag" :size="15" />设置标签
             </button>
-            <button type="button" class="btn btn-sm btn-ghost" @click="selected = []">取消选择</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="selectAll(false)">取消选择</button>
           </div>
           <SearchInput
             v-model="q"
@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Pagination from '@/components/base/Pagination.vue'
@@ -196,6 +196,7 @@ import UserTagModal from '@/components/admin/users/UserTagModal.vue'
 import { accountsApi } from '@/api/accounts'
 import { usePagedList } from '@/composables/usePagedList'
 import { usePopover } from '@/composables/usePopover'
+import { useRowSelection } from '@/composables/useRowSelection'
 import { Role, USER_STATUSES, UserStatus } from '@/constants'
 import { sessionStore } from '@/stores'
 import { date, dateTime, money, relative } from '@/utils/format'
@@ -217,12 +218,9 @@ const emptyDesc = computed(() => {
   if (!sessionStore.isAdmin && !q.value) return '超级管理员把用户分配给你后，他们会显示在这里'
   return ''
 })
-const selected = ref([])
 // Members and tag managers can be selected; the system administrator belongs to no tag group.
 const selectableIds = computed(() => users.items.filter((u) => u.role !== Role.ADMIN).map((u) => u.id))
-const allSelected = computed(
-  () => selectableIds.value.length > 0 && selectableIds.value.every((id) => selected.value.includes(id)),
-)
+const { selected, allSelected, selectAll } = useRowSelection(selectableIds)
 const saving = ref(false) // archiving the selection
 // What each dialog works on; a dialog is mounted only while it has something.
 const detailUser = ref(null)
@@ -248,15 +246,6 @@ function openMenu(event, u) {
   menu.toggle(event)
 }
 
-// A reload keeps only the selected users still on screen, and still selectable.
-watch(selectableIds, (ids) => {
-  selected.value = selected.value.filter((id) => ids.includes(id))
-})
-
-function selectAll(checked) {
-  selected.value = checked ? [...selectableIds.value] : []
-}
-
 function setSort(key) {
   if (sort.key === key) sort.desc = !sort.desc
   else Object.assign(sort, { key, desc: true })
@@ -276,7 +265,7 @@ async function archiveSelected() {
   try {
     const { updated } = await accountsApi.adminArchiveUsers({ ids: selected.value, archived: value })
     toast.success(value ? `已将 ${updated} 位用户移到不活跃` : `已将 ${updated} 位用户移回用户列表`)
-    selected.value = []
+    selectAll(false)
     await users.load(page)
   } catch (e) {
     toast.error(e.message)
@@ -301,7 +290,7 @@ function openTagging() {
 
 // Tagged users leave the selection, as after archiving.
 function afterTagging() {
-  selected.value = []
+  selectAll(false)
   users.load()
 }
 
