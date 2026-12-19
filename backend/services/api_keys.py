@@ -47,11 +47,14 @@ def get_owned(conn, user_id, key_id):
     return row
 
 
-def soft_delete(conn, key_id):
-    conn.execute(
-        "UPDATE api_keys SET status = ?, deleted_at = ? WHERE id = ? AND status != ?",
-        (KeyStatus.DELETED, now_ms(), key_id, KeyStatus.DELETED),
-    )
+def soft_delete(conn, user_id, key_id):
+    changed = conn.execute(
+        "UPDATE api_keys SET status = ?, deleted_at = ? "
+        "WHERE id = ? AND user_id = ? AND status != ?",
+        (KeyStatus.DELETED, now_ms(), key_id, user_id, KeyStatus.DELETED),
+    ).rowcount
+    if not changed:
+        raise ApiError(404, "密钥不存在")
 
 
 # ---- User operations ----

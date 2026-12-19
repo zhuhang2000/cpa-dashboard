@@ -161,7 +161,7 @@ def test_user_list_sorts_by_latest_key_use_and_account_totals(account_db):
         key = api_keys.create(conn, KEY_CONFIG, row["id"], {"name": name})
         conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (used, key["id"]))
     # A deleted key's calls still belong to the account's history.
-    api_keys.soft_delete(conn, api_keys.list_for_user(conn, recent["id"])[0]["id"])
+    api_keys.soft_delete(conn, recent["id"], api_keys.list_for_user(conn, recent["id"])[0]["id"])
 
     def listed(sort="last_used", desc=True):
         rows = accounts.search(conn, SYSTEM_ADMIN, "", 20, 0, False, sort, desc)[1]
@@ -307,7 +307,7 @@ def test_users_cannot_read_or_change_another_users_key(account_db):
     assert api_keys.list_for_user(conn, bob["id"]) == []
     assert api_keys.get_owned(conn, alice["id"], key["id"])["name"] == "Alice's key"
 
-    api_keys.soft_delete(conn, key["id"])
+    api_keys.soft_delete(conn, alice["id"], key["id"])
     with pytest.raises(ApiError) as exc:
         api_keys.get_owned(conn, alice["id"], key["id"])
     assert exc.value.status == 404

@@ -79,7 +79,7 @@ def test_routing_page_resolves_usernames_from_binding_hashes(admin_client, runti
     k_alice_1 = api_keys.create(conn, runtime.cfg, alice["id"], {"name": "a1"})
     k_alice_2 = api_keys.create(conn, runtime.cfg, alice["id"], {"name": "a2"})
     k_bob_deleted = api_keys.create(conn, runtime.cfg, bob["id"], {"name": "b1"})
-    api_keys.soft_delete(conn, k_bob_deleted["id"])
+    api_keys.soft_delete(conn, bob["id"], k_bob_deleted["id"])
     conn.commit()
 
     owners = api_keys.alias_owners(conn)

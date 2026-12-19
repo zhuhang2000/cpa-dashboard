@@ -334,7 +334,7 @@ class SyncTests(unittest.TestCase):
         try:
             key = api_keys.create(conn, self.cfg, self.user_id, {"name": name})
             if delete:
-                api_keys.soft_delete(conn, key["id"])
+                api_keys.soft_delete(conn, self.user_id, key["id"])
         finally:
             conn.close()
         return key

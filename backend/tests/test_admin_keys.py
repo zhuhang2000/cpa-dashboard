@@ -75,7 +75,7 @@ def test_admin_lists_exact_user_keys_and_uses_owner_availability(key_portal):
     try:
         conn.execute("UPDATE users SET balance_micro = 0 WHERE id = ?", (users["alice"],))
         deleted = api_keys.create(conn, runtime.cfg, users["alice"], {"name": "deleted"})
-        api_keys.soft_delete(conn, deleted["id"])
+        api_keys.soft_delete(conn, users["alice"], deleted["id"])
     finally:
         conn.close()
     response = client.get(f"/api/admin/users/{users['alice']}/keys")
@@ -114,8 +114,10 @@ def test_admin_delete_preserves_history_and_triggers_removal(key_portal):
     try:
         key_id = keys["alice"]["id"]
         first = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
-        # Deleting again changes nothing, so the key keeps its first deletion time.
-        assert client.delete(f"{path}/{key_id}").json() == {"ok": True}
+        # Deleting again returns 404 and keeps the first deletion time.
+        again = client.delete(f"{path}/{key_id}")
+        assert again.status_code == 404
+        assert again.json() == {"error": "密钥不存在"}
         row = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
         assert row["status"] == KeyStatus.DELETED and row["deleted_at"] == first["deleted_at"]
         assert row["used_micro"] == 2500 and row["request_count"] == 1
