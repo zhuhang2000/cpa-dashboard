@@ -1,13 +1,13 @@
 <template>
   <div class="stack">
-    <div class="page-header" :style="showHonors && { marginBottom: 0 }">
+    <div class="page-header" style="margin-bottom: 0">
       <div>
         <h1 class="page-title">个人设置</h1>
-        <p class="page-desc">{{ description }}</p>
+        <p class="page-desc">管理称号、勋章、账号资料与登录密码。</p>
       </div>
     </div>
 
-    <HonorCollection v-if="showHonors" />
+    <HonorCollection v-if="sessionStore.user" :key="sessionStore.user.id" />
 
     <div class="grid grid-2" style="align-items: start">
       <div class="card">
@@ -78,26 +78,17 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/base/Icon.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
+import HonorCollection from '@/components/honors/HonorCollection.vue'
 import { accountsApi } from '@/api/accounts'
 import { ROLES } from '@/constants'
 import { logout, setUser, sessionStore } from '@/stores'
 import { dateTime, money } from '@/utils/format'
 import { toast } from '@/toast'
 
-const preview = import.meta.env.MODE === 'christmas-preview'
-const showHonors = computed(() => preview || sessionStore.user?.christmas_tree)
-const description = computed(() =>
-  preview
-    ? '管理称号、勋章、账号资料与登录密码。'
-    : showHonors.value
-      ? '查看勋章，管理账号资料与登录密码。'
-      : '管理账号资料与登录密码。',
-)
-const HonorCollection = defineAsyncComponent(() => import('@/components/honors/HonorCollection.vue'))
 const router = useRouter()
 const email = ref(sessionStore.user?.email || '')
 const savingProfile = ref(false)

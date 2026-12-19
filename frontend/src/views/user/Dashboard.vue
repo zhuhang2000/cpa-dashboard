@@ -1,6 +1,10 @@
 <template>
   <div class="stack">
-    <ChristmasCalendar />
+    <CheckinCalendar
+      v-for="event in siteStore.activeEvents"
+      :key="`${event.event_id}/${siteStore.status.checkin.today}`"
+      :event-id="event.event_id"
+    />
     <div v-if="sessionStore.keyCount === 0" class="card onboarding">
       <div>
         <div class="card-title">开始使用</div>
@@ -19,7 +23,7 @@
         data-tour="balance"
         label="账户余额"
         icon="wallet"
-        :value="money(Number(sessionStore.user?.balance || 0) + (bonus ?? 0))"
+        :value="money(sessionStore.user?.balance)"
         :value-class="(sessionStore.user?.balance ?? 1) <= 0 ? 'text-danger' : ''"
         :sub="balanceSub"
       >
@@ -193,7 +197,6 @@
 
 <script setup>
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
-import { bonus } from '@/components/christmas/preview'
 import BarChart from '@/components/base/BarChart.vue'
 import CopyButton from '@/components/base/CopyButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
@@ -205,7 +208,7 @@ import { refreshUser, siteStore, sessionStore } from '@/stores'
 import { currency, dayLabel, money, num, tokens } from '@/utils/format'
 import { toast } from '@/toast'
 
-const ChristmasCalendar = defineAsyncComponent(() => import('@/components/christmas/ChristmasCalendar.vue'))
+const CheckinCalendar = defineAsyncComponent(() => import('@/components/events/CheckinCalendar.vue'))
 const summary = ref(null)
 const days = ref(30)
 

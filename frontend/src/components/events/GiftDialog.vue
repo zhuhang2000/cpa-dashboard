@@ -1,23 +1,13 @@
 <template>
-  <dialog ref="panel" aria-label="圣诞礼物" @click.self="panel.close()" @close="stopReveal">
+  <dialog ref="panel" :aria-label="theme.dialogLabel || gift.name" @click.self="panel.close()" @close="stopReveal">
     <div class="stage" :class="{ revealed }">
       <button class="close" aria-label="关闭" @click="panel.close()"><Icon name="x" /></button>
       <div class="sky" aria-hidden="true">
-        <svg viewBox="0 0 360 130" fill="none" stroke="#f9dc95">
-          <g v-for="([x, y], i) in pendants" :key="i" :transform="`translate(${x},${y})`">
-            <path d="M0 0V-110" opacity=".64" />
-            <circle cy="-7" r="1.8" fill="#ffdb89" />
-            <path v-if="i % 2" d="M0 0 3 7 10 7 4 12 6 19 0 15-6 19-4 12-10 7-3 7Z" fill="#ffc66a" />
-            <g v-else>
-              <rect x="-3" width="6" height="5" fill="#ffc656" />
-              <circle cy="14" r="10" fill="#b72630" />
-              <path d="M-9 11 9 17M-9 17 9 11M-6 10l2-2" />
-            </g>
-          </g>
-        </svg>
+        <component :is="theme.pendants" v-if="theme.pendants" />
       </div>
       <div class="scene" ref="scene" aria-hidden="true">
-        <PresentBox :day="day" :golden="golden" :open="revealed" />
+        <component v-if="theme.box" :is="theme.box" :art="gift.art" :golden="!!gift.honor" :open="revealed" />
+        <div v-else class="default-box">🎁</div>
         <template v-if="revealed && !reduced.matches">
           <i v-for="i in 32" :key="i" :style="confetti(i)" />
         </template>
@@ -25,15 +15,16 @@
       <div class="result" aria-live="polite" :inert="!revealed">
         <h3>{{ gift.name }}</h3>
         <strong ref="reward" :class="{ offer: gift.headline }">{{
-          gift.headline || money(gift.amount, { sign: true })
+          gift.headline || money(gift.amount, { sign: !gift.review })
         }}</strong>
-        <p v-if="golden" class="medal">
-          <HonorMedal kind="tree" />
-          <span>七日全勤 · 永久限定勋章<b>圣诞之树</b></span>
+        <p v-if="gift.honor" class="medal">
+          <HonorMedal :kind="gift.honor.id" />
+          <span
+            >{{ gift.attendance }}日全勤 · {{ gift.honor.rarity }}勋章<b>{{ gift.honor.name }}</b></span
+          >
         </p>
         <p v-else>{{ gift.wish }}</p>
-        <button class="accept" @click="accept">{{ gift.review ? '知道了' : '收下祝福' }}</button>
-        <small v-if="preview">模拟奖励 · 不计入真实余额</small>
+        <button class="accept" @click="accept">{{ gift.review ? '珍藏这份祝福' : '收下祝福' }}</button>
       </div>
     </div>
   </dialog>
@@ -46,9 +37,8 @@ import { nextTick, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/base/Icon.vue'
 import HonorMedal from '@/components/honors/HonorMedal.vue'
 import { money } from '@/utils/format'
-import PresentBox from './PresentBox.vue'
 
-const props = defineProps({ day: Number, gift: { type: Object, required: true }, golden: Boolean, preview: Boolean })
+const props = defineProps({ gift: { type: Object, required: true }, theme: { type: Object, required: true } })
 const emit = defineEmits(['sending', 'collect'])
 const panel = ref(null)
 const scene = ref(null)
@@ -56,12 +46,6 @@ const reward = ref(null)
 const coin = ref(null)
 const revealed = ref(false)
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-const pendants = [
-  [35, 56],
-  [68, 27],
-  [276, 37],
-  [316, 73],
-]
 function confetti(i) {
   const distance = (75 + ((i * 37) % 118)) * (i % 2 ? -1 : 1)
   return {
@@ -105,12 +89,16 @@ async function open(origin) {
   }
 }
 function accept() {
+  if (props.gift.review) {
+    panel.value.close()
+    return
+  }
   emit('sending')
   const from = reward.value.getBoundingClientRect()
   const target = document.querySelector('.balance-pill')
   panel.value.close()
   if (!props.gift.amount || !target || reduced.matches) {
-    emit('collect', true)
+    emit('collect')
     return
   }
   const to = target.getBoundingClientRect()
@@ -130,7 +118,7 @@ function accept() {
       [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', background: '#ffe7a9' }, { transform: 'scale(1)' }],
       380,
     )
-    emit('collect', false)
+    emit('collect')
   }
 }
 function stopReveal() {
@@ -210,6 +198,12 @@ button {
   width: min(100%, 54dvh);
   aspect-ratio: 360/250;
   margin: auto;
+}
+.default-box {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  font-size: 88px;
 }
 .scene svg {
   width: 100%;
@@ -325,11 +319,6 @@ button {
 .accept:hover {
   filter: brightness(1.09);
 }
-.result small {
-  display: block;
-  color: #bddace;
-  margin-top: 15px;
-}
 .coin {
   position: fixed;
   pointer-events: none;
@@ -356,8 +345,7 @@ button {
   .revealed .result p {
     animation-delay: 0.73s;
   }
-  .revealed .result .accept,
-  .revealed .result small {
+  .revealed .result .accept {
     animation-delay: 0.84s;
   }
   .revealed .accept::before {
@@ -438,9 +426,6 @@ button {
   .result p {
     font-size: 13px;
     margin: 0 0 8px;
-  }
-  .result small {
-    translate: 0 8px;
   }
   .accept {
     padding: 6px 24px;

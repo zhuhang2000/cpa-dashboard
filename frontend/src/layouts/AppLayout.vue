@@ -26,7 +26,7 @@
         <div class="topbar-right">
           <RouterLink to="/billing" class="balance-pill num" :class="{ low: lowBalance }" title="账户余额，点击充值">
             <Icon name="wallet" :size="16" />
-            {{ money(Number(sessionStore.user?.balance || 0) + (bonus ?? 0)) }}
+            {{ money(sessionStore.user?.balance) }}
           </RouterLink>
           <GuideTour />
           <NoticeBell />
@@ -53,20 +53,20 @@
             >
               <span class="avatar">{{ initial }}</span>
               <span class="hide-sm">{{ sessionStore.user?.username }}</span>
-              <HonorDisplay v-if="showHonors" />
+              <HonorDisplay v-if="sessionStore.user?.equipped_badge" />
               <Icon name="chevron-down" :size="16" class="hide-sm" />
             </button>
             <div v-if="userMenu.open" ref="userMenuPanel" class="dropdown-menu" role="menu" @click="userMenu.close()">
               <div class="dropdown-head">
-                <div :class="{ row: showHonors }" style="font-weight: 600">
+                <div class="row wrap" style="font-weight: 600">
                   {{ sessionStore.user?.username }}
-                  <HonorDisplay v-if="showHonors" placement="menu" />
+                  <HonorDisplay placement="menu" />
                 </div>
                 <div class="muted" style="font-size: 12.5px">
                   {{ sessionStore.user?.email || ROLES[sessionStore.role]?.label }}
                 </div>
               </div>
-              <HonorDisplay v-if="showHonors" placement="link" />
+              <HonorDisplay placement="link" />
               <RouterLink to="/settings" class="dropdown-item"><Icon name="user" :size="16" />个人设置</RouterLink>
               <RouterLink to="/billing" class="dropdown-item"><Icon name="wallet" :size="16" />充值中心</RouterLink>
               <button class="dropdown-item danger" @click="doLogout"><Icon name="logout" :size="16" />退出登录</button>
@@ -85,7 +85,6 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { bonus } from '@/components/christmas/preview'
 import ContactAdmin from '@/components/support/ContactAdmin.vue'
 import GuideTour from '@/components/onboarding/GuideTour.vue'
 import Icon from '@/components/base/Icon.vue'
@@ -104,7 +103,6 @@ import {
 } from '@/stores'
 import { money } from '@/utils/format'
 
-const showHonors = computed(() => import.meta.env.MODE === 'christmas-preview' || sessionStore.user?.christmas_tree)
 const HonorDisplay = defineAsyncComponent(() => import('@/components/honors/HonorDisplay.vue'))
 
 const route = useRoute()

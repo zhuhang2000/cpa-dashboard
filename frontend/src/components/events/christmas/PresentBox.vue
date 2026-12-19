@@ -90,7 +90,7 @@
         <g class="float">
           <circle cx="180" cy="81" r="99" :fill="paint('glow')" />
           <circle cx="180" cy="81" r="54" :fill="paint('glass')" stroke="#fffbc9" stroke-width="1.6" />
-          <GiftArt v-if="day < 25" :day="day" x="138" y="39" width="84" height="84" class="prize" />
+          <GiftArt v-if="art !== 'present'" :art="art" x="138" y="39" width="84" height="84" class="prize" />
           <g v-else class="prize" :fill="paint('satin')" stroke="#fffbc9" stroke-width="2">
             <path d="M180 37 193 65 224 69 201 91 207 121 180 106 153 121 159 91 136 69 167 65Z" />
             <path d="M180 37V82L136 69 167 65ZM180 82 207 121 201 91 224 69Z" fill="#fff3a1" stroke="none" />
@@ -168,7 +168,7 @@
 <script setup>
 import { computed, useId } from 'vue'
 import GiftArt from './GiftArt.vue'
-const props = defineProps({ day: Number, golden: Boolean, open: Boolean })
+const props = defineProps({ art: String, golden: Boolean, open: Boolean })
 const id = useId()
 const paint = (name) => `url(#${id}${name})`
 const paper = computed(() => paint(props.golden ? 'satin' : 'velvet'))

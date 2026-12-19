@@ -9,12 +9,11 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-function firstChristmasVisit(userId) {
-  // Use Beijing time regardless of the browser's local timezone.
-  const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  if (today < '2026-12-19' || today > '2026-12-25') return false
-
-  const key = `portal-christmas-visit-${userId}`
+function firstEventVisit(userId) {
+  const [event] = siteStore.activeEvents
+  if (!event) return false
+  const { today } = siteStore.status.checkin
+  const key = `portal-${event.theme}-visit-${userId}`
   try {
     if (localStorage.getItem(key) === today) return false
     localStorage.setItem(key, today)
@@ -32,7 +31,7 @@ router.beforeEach(async (to, from) => {
   if (needsAuth && !sessionStore.user) return '/login'
   if (to.meta.guest && sessionStore.user) return { path: '/' }
   if (needsAuth && (from === START_LOCATION || from.meta.guest)) {
-    const firstVisit = firstChristmasVisit(sessionStore.user.id)
+    const firstVisit = firstEventVisit(sessionStore.user.id)
     if (firstVisit && to.path !== '/') return { path: '/', replace: true }
   }
   if (!canOpen(to.meta)) return { path: sessionStore.isManager ? '/admin/users' : '/' }

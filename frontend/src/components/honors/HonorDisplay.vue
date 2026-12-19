@@ -1,5 +1,5 @@
 <template>
-  <RouterLink v-if="visible && placement === 'link'" to="/settings#honors" class="dropdown-item">
+  <RouterLink v-if="placement === 'link'" to="/settings#honors" class="dropdown-item">
     <svg
       width="16"
       height="16"
@@ -15,7 +15,7 @@
     </svg>
     我的勋章
   </RouterLink>
-  <template v-else-if="visible">
+  <template v-else>
     <span v-if="wornBadge" class="emblem" :class="{ compact: placement === 'topbar' }" :title="wornBadge.name">
       <HonorMedal :kind="wornBadge.id" />
     </span>
@@ -24,13 +24,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { sessionStore } from '@/stores'
 import HonorMedal from './HonorMedal.vue'
-import { preview, wornBadge, wornTitle } from './preview'
+import { wornBadge, wornTitle } from './honors'
 
 defineProps({ placement: { type: String, default: 'topbar' } })
-const visible = computed(() => preview || sessionStore.user?.christmas_tree)
 </script>
 
 <style scoped>

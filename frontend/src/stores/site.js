@@ -6,18 +6,38 @@ export const siteStore = reactive({
   get siteName() {
     return this.status?.site_name || 'API 控制台'
   },
+  get events() {
+    return this.status?.checkin?.events || []
+  },
+  get activeEvents() {
+    return this.events.filter((event) => event.active)
+  },
 })
 
 let statusPromise = null
+let rollover
 export function ensureStatus() {
   if (siteStore.status) return Promise.resolve(siteStore.status)
+  return refreshStatus()
+}
+
+export function refreshStatus() {
   if (!statusPromise) {
+    clearTimeout(rollover)
     statusPromise = settingsApi
       .getStatus()
-      .then((data) => (siteStore.status = data))
+      .then((data) => {
+        siteStore.status = data
+        // Use the site's midnight even when the browser is in a different timezone.
+        const schedule = data.checkin
+        if (schedule?.events.some((event) => event.ends_on >= schedule.today)) {
+          rollover = setTimeout(refreshStatus, schedule.next_day_in_ms + 100)
+        }
+        return data
+      })
       .catch(() => {
-        statusPromise = null
-        siteStore.status = {
+        rollover = setTimeout(refreshStatus, 60000)
+        siteStore.status ??= {
           site_name: 'API 控制台',
           currency_symbol: '$',
           allow_register: true,
@@ -25,12 +45,9 @@ export function ensureStatus() {
         }
         return siteStore.status
       })
+      .finally(() => {
+        statusPromise = null
+      })
   }
   return statusPromise
-}
-
-export async function refreshStatus() {
-  statusPromise = null
-  siteStore.status = null
-  return ensureStatus()
 }

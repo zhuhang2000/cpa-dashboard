@@ -1,10 +1,5 @@
 <template>
-  <section
-    v-if="preview || sessionStore.user?.christmas_tree"
-    id="honors"
-    class="card honors"
-    aria-labelledby="honor-heading"
-  >
+  <section id="honors" class="card honors" aria-labelledby="honor-heading">
     <div class="showcase" aria-live="polite">
       <div class="crest">
         <HonorMedal v-if="wornBadge" :key="wornBadge.id" class="medal" :kind="wornBadge.id" />
@@ -12,32 +7,30 @@
       </div>
       <div class="identity">
         <div class="truncate">{{ sessionStore.user?.username }}</div>
-        <h2 v-if="!preview" id="honor-heading" class="inscription">
-          <span aria-hidden="true">✦</span>{{ wornBadge.name }}<span aria-hidden="true">✦</span>
-        </h2>
-        <div v-else-if="wornTitle" :key="wornTitle.id" class="inscription">
+        <div v-if="wornTitle" :key="wornTitle.id" class="inscription">
           <span aria-hidden="true">✦</span>{{ wornTitle.title }}<span aria-hidden="true">✦</span>
         </div>
         <div v-else class="no-title">未佩戴称号</div>
-        <div v-if="!preview" class="current">2026 圣诞全勤 · 永久限定勋章</div>
-        <div v-else class="current">{{ wornBadge ? `勋章 · ${wornBadge.name}` : '未佩戴勋章' }}</div>
+        <div class="current">{{ wornBadge ? `勋章 · ${wornBadge.name}` : '未佩戴勋章' }}</div>
       </div>
     </div>
 
-    <div v-if="preview" class="cabinet">
-      <div class="row-between">
-        <h2 id="honor-heading" class="card-title">
-          我的勋章 <span class="count">{{ earnedCount }} / {{ honors.length }}</span>
-        </h2>
-        <span class="muted">模拟预览 · 刷新后重置</span>
+    <div class="cabinet">
+      <h2 id="honor-heading" class="card-title">
+        我的勋章 <span v-if="earned" class="count">{{ earned.size }} / {{ honors.length }}</span>
+      </h2>
+      <div v-if="error" class="row-between" role="alert">
+        {{ error }}
+        <button type="button" class="btn btn-sm" @click="load">重试</button>
       </div>
-      <div class="collection" role="group" aria-label="选择勋章查看详情">
+      <div v-else-if="!earned" class="skeleton" style="height: 160px" aria-label="正在加载勋章" />
+      <div v-else class="collection" role="group" aria-label="选择勋章查看详情">
         <button
           v-for="item in honors"
           :key="item.id"
           type="button"
           class="tile"
-          :class="{ locked: !item.earned }"
+          :class="{ locked: !earned.has(item.id) }"
           :aria-pressed="selected === item"
           :aria-label="`${item.name}，${status(item)}`"
           aria-controls="honor-details"
@@ -45,29 +38,32 @@
         >
           <HonorMedal class="miniature" :kind="item.id" />
           <span>{{ item.name }}</span>
-          <Icon v-if="!item.earned" class="corner" name="lock" :size="13" />
+          <Icon v-if="!earned.has(item.id)" class="corner" name="lock" :size="13" />
           <Icon v-else-if="item === wornBadge" class="corner worn" name="check" :size="16" :stroke="3" />
         </button>
       </div>
-      <div id="honor-details" class="row-between wrap details">
+      <div v-if="earned" id="honor-details" class="row-between wrap details">
         <div aria-live="polite">
           <div class="row wrap">
             <span class="rarity" :class="selected.id">{{ selected.rarity }}</span>
             <strong>称号「{{ selected.title }}」</strong>
-            <span v-if="selected.earned" class="muted">{{ selected.earned }} 获得</span>
-            <span v-else class="muted">未解锁</span>
+            <span v-if="earned.has(selected.id)" class="muted"
+              >{{ earnedDate.format(earned.get(selected.id)) }} 获得</span
+            >
+            <span v-else class="muted">{{ status(selected) }}</span>
           </div>
-          <p class="card-sub">{{ selected.rule }}</p>
+          <p v-if="selected.rule" class="card-sub">{{ selected.rule }}</p>
         </div>
-        <div v-if="selected.earned" class="row actions">
-          <button type="button" class="btn" @click="wornBadge = wornBadge === selected ? null : selected">
+        <div v-if="earned.has(selected.id)" class="row actions">
+          <button type="button" class="btn" :disabled="saving" @click="toggle('equipped_badge')">
             {{ wornBadge === selected ? '卸下勋章' : '佩戴勋章' }}
           </button>
           <button
             type="button"
             class="btn"
             :class="{ 'btn-primary': wornTitle !== selected }"
-            @click="wornTitle = wornTitle === selected ? null : selected"
+            :disabled="saving"
+            @click="toggle('equipped_title')"
           >
             {{ wornTitle === selected ? '卸下称号' : '佩戴称号' }}
           </button>
@@ -78,19 +74,55 @@
 </template>
 
 <script setup>
-import { shallowRef } from 'vue'
+import { onMounted, ref, shallowRef } from 'vue'
+import { accountsApi } from '@/api/accounts'
 import Icon from '@/components/base/Icon.vue'
 import { sessionStore } from '@/stores'
+import { toast } from '@/toast'
 import HonorMedal from './HonorMedal.vue'
-import { honors, preview, wornBadge, wornTitle } from './preview'
+import { honors, wornBadge, wornTitle } from './honors'
 
-const earnedCount = honors.filter((item) => item.earned).length
+const earnedDate = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai' })
+const earned = shallowRef(null)
+const saving = ref(false)
+const error = ref('')
 const selected = shallowRef(wornBadge.value ?? wornTitle.value ?? honors[0])
 
 function status(item) {
-  if (!item.earned) return '未解锁'
+  if (!earned.value.has(item.id)) return item.rule ? '未解锁' : '暂未开放'
   return item === wornBadge.value ? '勋章佩戴中' : '已获得'
 }
+
+const userId = sessionStore.user.id
+function applyHonors({ items, equipped_badge, equipped_title }) {
+  if (sessionStore.user?.id !== userId) return
+  earned.value = new Map(items.map((item) => [item.id, item.earned_at]))
+  Object.assign(sessionStore.user, { equipped_badge, equipped_title })
+}
+
+async function load() {
+  error.value = ''
+  try {
+    applyHonors(await accountsApi.getHonors())
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+async function toggle(field) {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const id = selected.value.id
+    applyHonors(await accountsApi.updateHonors({ [field]: sessionStore.user[field] === id ? null : id }))
+  } catch (e) {
+    toast.error(e.message)
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
 </script>
 
 <style scoped>

@@ -6,6 +6,8 @@ export const accountsApi = {
   logout: () => http.post('/api/auth/logout'),
   // A 401 here only means "not signed in", so it must not trigger the session-expired redirect.
   getMe: () => http.get('/api/user/me', null, { silent401: true }),
+  getHonors: () => http.get('/api/user/honors'),
+  updateHonors: (body) => http.put('/api/user/honors', body),
   updateProfile: (body) => http.put('/api/user/profile', body),
   changePassword: (body) => http.post('/api/user/password', body),
 

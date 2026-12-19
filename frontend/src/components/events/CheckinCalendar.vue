@@ -1,39 +1,50 @@
 <template>
-  <section v-if="today" class="calendar" :class="{ folded }" aria-label="圣诞倒计时">
+  <section
+    v-if="calendar?.active"
+    class="calendar"
+    :class="{ folded }"
+    :aria-label="theme.label || calendar.name"
+    :style="theme.headerArt && { '--header-art': `url(${theme.headerArt})` }"
+  >
     <header>
-      <div class="eyebrow">✦ MERRY CHRISTMAS ✦</div>
-      <h2>圣诞奇遇记</h2>
-      <p v-if="today < 25">
-        距圣诞节还有 <b>{{ 25 - today }}</b> 天
+      <div v-if="theme.eyebrow" class="eyebrow">{{ theme.eyebrow }}</div>
+      <h2>{{ theme.title || calendar.name }}</h2>
+      <p v-if="remaining > 0">
+        距{{ theme.countdown || '活动最后一天' }}还有 <b>{{ remaining }}</b> 天
       </p>
-      <p v-else>圣诞快乐！</p>
-      <div v-if="preview" class="controls">
-        <button aria-label="预览前一天" :disabled="today === 19 || busy" @click="move(-1)">
-          <Icon name="chevron-left" :size="14" />
-        </button>
-        模拟 {{ `12/${today}` }}
-        <button aria-label="预览后一天" :disabled="today === 25 || busy" @click="move(1)">
-          <Icon name="chevron-right" :size="14" />
-        </button>
-      </div>
+      <p v-else>{{ theme.greeting || '活动最后一天' }}</p>
     </header>
     <div v-show="!folded" class="days" ref="days">
       <button
-        v-for="(gift, day) in gifts"
-        :key="day"
+        v-for="gift in calendar.days"
+        :key="gift.gift_id"
         class="day"
-        :class="{ today: available(+day), claimed: claimed.has(+day), finale: +day === 25 }"
-        :aria-label="`12月${day}日，${gift.name}，${label(+day)}`"
-        :title="+day > today ? `12 月 ${day} 日解锁` : canReview(+day) ? '查看优惠' : label(+day)"
-        :disabled="busy || !(available(+day) || canReview(+day))"
-        @click="open($event, +day)"
+        :class="{ today: gift.status === 'available', claimed: gift.status === 'claimed', finale: isFinal(gift) }"
+        :aria-label="`${giftDate(gift.gift_id)}，${gift.name}，${label(gift)}`"
+        :title="
+          gift.status === 'locked'
+            ? `${giftDate(gift.gift_id)}解锁`
+            : gift.status === 'claimed'
+              ? '查看已领取的礼物'
+              : label(gift)
+        "
+        :disabled="busy || !['available', 'claimed'].includes(gift.status)"
+        @click="open($event, gift)"
       >
-        <span class="date">12 月 {{ day }} 日</span>
-        <GiftArt class="art" :day="+day" :golden="+day === 25 && fullAttendance" :opened="claimed.has(+day)" />
+        <span class="date">{{ giftDate(gift.gift_id) }}</span>
+        <component
+          v-if="theme.art"
+          :is="theme.art"
+          class="art"
+          :art="gift.art"
+          :golden="isFinal(gift) && !!honor"
+          :opened="gift.status === 'claimed'"
+        />
+        <span v-else class="art fallback" aria-hidden="true">🎁</span>
         <span class="state">
-          <Icon v-if="+day > today" name="lock" :size="12" />
-          <Icon v-else-if="claimed.has(+day)" name="check" :size="14" />
-          {{ label(+day) }}
+          <Icon v-if="gift.status === 'locked'" name="lock" :size="12" />
+          <Icon v-else-if="gift.status === 'claimed'" name="check" :size="14" />
+          {{ label(gift) }}
         </span>
       </button>
     </div>
@@ -41,77 +52,49 @@
       <Icon :name="folded ? 'chevron-down' : 'chevron-up'" :size="16" />
     </button>
     <GiftDialog
+      v-if="selected"
       ref="dialog"
-      :day="selected.day"
       :gift="selected"
-      :golden="selected.tree"
-      :preview="preview"
+      :theme="theme"
       @sending="busy = true"
-      @collect="collect"
+      @collect="busy = false"
     />
   </section>
 </template>
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { christmasApi } from '@/api/christmas'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { eventsApi } from '@/api/events'
 import Icon from '@/components/base/Icon.vue'
+import { honors } from '@/components/honors/honors'
 import { refreshUser } from '@/stores'
 import { toast } from '@/toast'
-import { money } from '@/utils/format'
-import GiftArt from './GiftArt.vue'
 import GiftDialog from './GiftDialog.vue'
-import { bonus } from './preview'
+import { giftDate, rewardDetails, rewardLabel } from './rewards'
+import christmas from './christmas'
 
-const preview = import.meta.env.MODE === 'christmas-preview'
-const gifts = {
-  19: { name: '圣诞糖果', wish: '愿今天的每一段回复，都带一点甜。' },
-  20: {
-    name: '姜饼人',
-    label: '模型 5 折',
-    headline: '全模型 5 折',
-    wish: '领取即生效，至 12 月 25 日结束。按官方价五折计费。',
-  },
-  21: { name: '小雪人', wish: '愿你的每一次请求，都有温暖的回应。' },
-  22: { name: '圣诞袜', wish: '愿你醒来时，袜子里装满好消息。' },
-  23: {
-    name: '驯鹿充值优惠券',
-    label: '查看充值券',
-    headline: '充多少送多少',
-    wish: `你已获得充值优惠券，最高赠送 ${money(50)}。可在 12 月 25 日结束前联系管理员充值。`,
-  },
-  24: { name: '平安夜苹果', wish: '愿你今晚平安喜乐，安心下班。' },
-  25: { name: '圣诞大礼包', wish: '圣诞快乐，愿新的一年也有写不完的好点子。' },
-}
-// Only the offline demo uses local amounts. Live balances and claims come from the server.
-const previewAmounts = [2.88, 0, 3.88, 5.88, 0, 5.2, 12.25]
-const today = ref(preview ? 21 : null)
-const claimed = ref(new Map())
-if (preview) {
-  claimed.value.set(19, previewAmounts[0])
-  claimed.value.set(20, 0)
-  bonus.value = previewAmounts[0]
-}
-const fullAttendance = computed(() => claimed.value.size === 7)
-const selected = ref({ day: 19, ...gifts[19] })
+const props = defineProps({ eventId: { type: String, required: true } })
+const themes = { christmas }
+const calendar = ref(null)
+const theme = computed(() => themes[calendar.value.theme] || {})
+const todayIndex = computed(() => calendar.value.days.findIndex((gift) => gift.gift_id === calendar.value.today))
+const remaining = computed(() => calendar.value.days.length - todayIndex.value - 1)
+const honor = computed(
+  () => calendar.value.completed && honors.find((item) => item.id === calendar.value.completion_honor),
+)
+const selected = ref(null)
 const days = ref(null)
 const folded = ref(false)
 const dialog = ref(null)
 const busy = ref(false)
-let calendar
-let frame
-let rollover
-let disposed = false
-function available(day) {
-  return today.value === day && !claimed.value.has(day)
+
+function isFinal(gift) {
+  return gift.gift_id === calendar.value.ends_on
 }
-function canReview(day) {
-  return claimed.value.has(day) && !!gifts[day].headline
-}
-function label(day) {
-  if (available(day)) return '立即领取'
-  if (claimed.value.has(day)) return gifts[day].label || money(claimed.value.get(day))
-  if (day < today.value) return '已错过'
-  return day === 25 ? '圣诞大奖' : '未解锁'
+function label(gift) {
+  if (gift.status === 'available') return '立即领取'
+  if (gift.status === 'claimed') return rewardLabel(gift)
+  if (gift.status === 'missed') return '已错过'
+  return isFinal(gift) && theme.value.finale ? theme.value.finale : '未解锁'
 }
 function toggleFold() {
   folded.value = !folded.value
@@ -121,55 +104,30 @@ async function centerDay() {
   await nextTick()
   const row = days.value
   if (!row || folded.value) return
-  const el = row.children[today.value - 19]
-  row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2
-}
-function setCalendar(data) {
-  if (disposed) return
-  clearTimeout(rollover)
-  calendar = data
-  today.value = data.active ? Number(data.today.slice(-2)) : null
-  claimed.value = new Map(
-    data.days.filter((d) => d.status === 'claimed').map((d) => [Number(d.gift_id.slice(-2)), d.amount]),
-  )
-  if (data.today <= data.days.at(-1).gift_id) {
-    rollover = setTimeout(load, data.next_day_in_ms + 100)
-  }
-  centerDay()
+  const el = row.children[todayIndex.value]
+  if (el) row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2
 }
 async function load() {
   try {
-    setCalendar(await christmasApi.status())
+    calendar.value = await eventsApi.status(props.eventId)
+    centerDay()
   } catch (e) {
-    today.value = null
+    calendar.value = null
     toast.error(e.message)
   }
 }
-function move(step) {
-  today.value += step
-  if (step < 0) {
-    for (const [day, amount] of claimed.value) {
-      if (day >= today.value) {
-        claimed.value.delete(day)
-        bonus.value -= amount
-      }
-    }
-    bonus.value = Math.round(bonus.value * 100) / 100
-  }
-  folded.value = false
-  centerDay()
-}
-async function open(event, day) {
+async function open(event, gift) {
   if (busy.value) return
   const origin = event.currentTarget.querySelector('.art')
-  const review = canReview(day)
-  if (!preview && !review) {
+  const review = gift.status === 'claimed'
+  if (!review) {
     busy.value = true
     try {
-      const result = await christmasApi.claim(calendar.event_id, calendar.days[day - 19].gift_id)
-      setCalendar(result.calendar)
+      const result = await eventsApi.claim(props.eventId, gift.gift_id)
+      calendar.value = result.calendar
       refreshUser()
-      if (result.already_claimed || !today.value) return
+      if (result.already_claimed || !calendar.value.active) return
+      gift = result
     } catch (e) {
       toast.error(e.message)
       await load()
@@ -178,41 +136,19 @@ async function open(event, day) {
       busy.value = false
     }
   }
-  if (!dialog.value) return
   selected.value = {
-    ...gifts[day],
-    day,
+    name: gift.name,
+    art: gift.art,
+    amount: gift.amount,
     review,
-    amount: preview ? previewAmounts[day - 19] : claimed.value.get(day),
-    tree: day === 25 && (preview ? claimed.value.size === 6 : calendar.christmas_tree),
+    ...rewardDetails(gift, calendar.value.ends_on),
+    honor: isFinal(gift) && honor.value,
+    attendance: calendar.value.days.length.toLocaleString('zh-CN-u-nu-hanidec'),
   }
   await nextTick()
   dialog.value?.open(origin)
 }
-function collect(reduced) {
-  const { day, amount, review } = selected.value
-  if (!preview || review) {
-    busy.value = false
-    return
-  }
-  claimed.value.set(day, amount)
-  const previous = bonus.value
-  const start = performance.now()
-  function tick(now) {
-    const t = reduced ? 1 : Math.max(0, Math.min(1, (now - start) / 550))
-    bonus.value = Math.round((previous + amount * (1 - (1 - t) ** 3)) * 100) / 100
-    if (t < 1) frame = requestAnimationFrame(tick)
-    else busy.value = false
-  }
-  tick(start)
-}
-onMounted(() => (preview ? centerDay() : load()))
-onBeforeUnmount(() => {
-  disposed = true
-  clearTimeout(rollover)
-  cancelAnimationFrame(frame)
-  if (preview) bonus.value = 0
-})
+onMounted(load)
 </script>
 <style scoped>
 .calendar {
@@ -259,7 +195,7 @@ header {
   flex: 0 0 clamp(185px, 23%, 282px);
   height: 178px;
   padding-top: 15px;
-  background: url('./village.svg') center bottom / 100% 57px no-repeat;
+  background: var(--header-art, none) center bottom / 100% 57px no-repeat;
   mask-image: linear-gradient(90deg, black 85%, transparent);
 }
 .eyebrow {
@@ -287,46 +223,29 @@ header b {
   color: var(--gold);
   font-size: 16px;
 }
-.controls,
 .fold,
-.controls button,
 .state {
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.controls {
-  margin: 5px auto 0;
-  width: max-content;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: #dcece3;
-  background: #082d29a1;
-  border-radius: 15px;
-}
-.controls button,
 .fold {
   width: 26px;
   height: 24px;
   border-radius: 50%;
-}
-.controls button:disabled {
-  opacity: 0.35;
-}
-.controls button:enabled:hover,
-.fold:hover {
-  background: #ffffff26;
-}
-.fold {
   position: absolute;
   top: 4px;
   right: 3px;
   color: var(--gold);
 }
+.fold:hover {
+  background: #ffffff26;
+}
 .days {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(7, minmax(76px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(76px, 1fr);
   gap: clamp(6px, 1cqw, 15px);
   flex: 1;
   min-width: 0;
@@ -361,6 +280,11 @@ header b {
   height: 65px;
   filter: drop-shadow(0 4px 3px #072e26a6);
   opacity: 0.82;
+}
+.fallback {
+  display: grid;
+  place-items: center;
+  font-size: 42px;
 }
 .state {
   font-size: 12px;
@@ -485,13 +409,10 @@ header b {
   header p {
     font-size: 12px;
   }
-  .controls {
-    margin: 0 0 0 auto;
-  }
   .days {
     margin: 40px 0 0;
     padding: 4px 12px 13px;
-    grid-template-columns: repeat(7, minmax(82px, 1fr));
+    grid-auto-columns: minmax(82px, 1fr);
     gap: 9px;
   }
   .day {
@@ -515,9 +436,6 @@ header b {
   }
   header b {
     font-size: 12px;
-  }
-  .controls button {
-    width: 20px;
   }
 }
 @container (max-width: 310px) {
@@ -544,9 +462,6 @@ header b {
   font-size: 16px;
   margin: 0;
   letter-spacing: 0;
-}
-.folded .controls {
-  margin: 0 0 0 auto;
 }
 .folded .fold {
   top: 11px;

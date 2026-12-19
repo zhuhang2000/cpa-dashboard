@@ -17,7 +17,7 @@
         <stop offset="1" stop-color="#97c6d8" />
       </radialGradient>
     </defs>
-    <g v-if="day === 19" transform="rotate(28 40 40)">
+    <g v-if="art === 'candy'" transform="rotate(28 40 40)">
       <path d="M33 70V25a15 15 0 0 1 30 0v5" stroke="#9d3146" stroke-width="15" />
       <path d="M33 68V24a15 15 0 0 1 30 0v5" stroke="#fff3d8" stroke-width="14" />
       <path
@@ -28,7 +28,7 @@
       <path d="M33 42Q6 19 8 43Q9 53 33 42Q58 24 56 43Q55 53 33 42L22 60M33 42l16 14" :stroke="gold" stroke-width="7" />
       <circle cx="33" cy="42" r="6" :fill="gold" />
     </g>
-    <g v-else-if="day === 20" transform="rotate(-13 40 40)">
+    <g v-else-if="art === 'gingerbread'" transform="rotate(-13 40 40)">
       <path
         d="M26 31a18 18 0 1 1 28 0l9-2c14-3 15 14 4 16l-12 3 9 13c7 12-9 20-16 10l-8-12-8 12c-7 10-23 2-16-10l9-13-12-3C2 43 3 26 17 29z"
         fill="#b9642b"
@@ -51,7 +51,7 @@
       <path d="M29 30l11 4 11-4v11l-11-5-11 5z" fill="#c92637" />
       <path d="M40 44h.1m-.1 8h.1" stroke="#167359" stroke-width="5.5" />
     </g>
-    <g v-else-if="day === 21">
+    <g v-else-if="art === 'snowman'">
       <path d="M23 53 6 41m6 4v-9m44 16 18-15m-7 5v-9" stroke="#a05a31" stroke-width="4" />
       <ellipse cx="40" cy="56" rx="24" ry="21" :fill="snow" />
       <path d="M28 38q-4 17-13 17l2 13q16-1 21-25" :fill="red" />
@@ -66,7 +66,7 @@
       <path d="M22 19q17-7 34 0" :stroke="snow" stroke-width="8" />
       <circle cx="64" cy="14" r="6.3" :fill="snow" />
     </g>
-    <g v-else-if="day === 22" transform="rotate(16 40 40)">
+    <g v-else-if="art === 'stocking'" transform="rotate(16 40 40)">
       <path d="M47 16Q59-6 64 3q6 8-7 19" stroke="#fbd077" stroke-width="4" />
       <path d="M24 18v27h-8C-3 46 2 75 20 74l23-3q15-2 15-18V18z" :fill="red" />
       <path d="M17 45q17 9 10 28l-8 1C2 75-3 47 17 45M58 47q-16 5-13 24 15-6 13-24" fill="#f8d197" />
@@ -75,7 +75,7 @@
       <path d="M54 17q-13 0-13-10 10 0 13 10 2-11 11-10 0 10-11 10" fill="#168053" />
       <circle cx="54" cy="18" r="4" fill="#e13735" />
     </g>
-    <g v-else-if="day === 23">
+    <g v-else-if="art === 'reindeer'">
       <path
         d="M31 33Q12 23 20 6m-1 16Q8 20 6 12m18 15 7-12m18 18Q68 23 60 6m1 16q11-2 13-10M56 27l-7-12"
         stroke="#965437"
@@ -94,7 +94,7 @@
       <ellipse cx="40" cy="54" rx="10" ry="8" :fill="red" />
       <path d="M36 52l2-1" stroke="white" stroke-width="2.5" />
     </g>
-    <g v-else-if="day === 24">
+    <g v-else-if="art === 'apple'">
       <path d="M40 28Q39 15 30 8" stroke="#793e23" stroke-width="5" />
       <path d="M40 21Q41 3 65 6 56 24 40 21" fill="#73b353" />
       <path d="M40 24C9 9 1 45 20 69q6 9 20 4 14 5 20-4C79 45 71 9 40 24" :fill="red" />
@@ -118,7 +118,7 @@
 </template>
 <script setup>
 import { useId } from 'vue'
-defineProps({ day: Number, golden: Boolean, opened: Boolean })
+defineProps({ art: String, golden: Boolean, opened: Boolean })
 const uid = useId()
 const [red, gold, snow] = ['red', 'gold', 'snow'].map((name) => `url(#${uid}${name})`)
 </script>

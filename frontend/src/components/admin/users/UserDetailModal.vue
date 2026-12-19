@@ -71,7 +71,7 @@
         <TransactionTable :list="ledger" />
       </div>
     </div>
-    <UserChristmas v-else-if="tab === 'christmas'" :user="user" />
+    <UserEvent v-else-if="selectedEvent" :key="selectedEvent.event_id" :user="user" :event="selectedEvent" />
     <div v-else class="stack">
       <div class="row detail-toolbar">
         <span class="muted">{{ num(calls.total) }} 次调用 · 共消费 {{ money(calls.sum_cost) }}</span>
@@ -125,23 +125,26 @@ import { billingApi } from '@/api/billing'
 import { usageApi } from '@/api/usage'
 import { usePagedList } from '@/composables/usePagedList'
 import { KEY_STATES, KeyState, UserStatus } from '@/constants'
-import { sessionStore } from '@/stores'
+import { sessionStore, siteStore } from '@/stores'
 import { date, dateTime, money, num, relative } from '@/utils/format'
 import { toast } from '@/toast'
-import UserChristmas from './UserChristmas.vue'
+import UserEvent from './UserEvent.vue'
 
 const TABS = [
   { key: 'keys', label: 'API 密钥' },
   { key: 'ledger', label: '余额流水' },
   { key: 'usage', label: '调用记录' },
-  { key: 'christmas', label: '圣诞活动' },
 ]
 
 const props = defineProps({ user: { type: Object, required: true } })
 const emit = defineEmits(['close', 'deleted'])
 // 普通管理员只能查看余额流水
-const tabs = sessionStore.isAdmin ? TABS : TABS.filter((t) => t.key === 'ledger')
-const tab = ref(tabs[0].key)
+const tabs = computed(() => {
+  if (!sessionStore.isAdmin) return TABS.filter((t) => t.key === 'ledger')
+  return [...TABS, ...siteStore.events.map((event) => ({ key: `event:${event.event_id}`, label: event.name, event }))]
+})
+const tab = ref(tabs.value[0].key)
+const selectedEvent = computed(() => tabs.value.find((t) => t.key === tab.value)?.event)
 const items = ref([])
 const loading = ref(false)
 const deleting = ref(false)
