@@ -20,10 +20,8 @@
             <dd>
               <StatusBadge class="plain" :map="ROLES" :value="sessionStore.role" />
             </dd>
-            <dt>注册时间</dt>
-            <dd>{{ dateTime(sessionStore.user?.created_at) }}</dd>
-            <dt>账户余额</dt>
-            <dd class="num">{{ money(sessionStore.user?.balance || 0) }}</dd>
+            <dt>注册日期</dt>
+            <dd>{{ date(sessionStore.user?.created_at) }}</dd>
           </dl>
           <form @submit.prevent="saveProfile">
             <div class="field">
@@ -86,7 +84,7 @@ import HonorCollection from '@/components/honors/HonorCollection.vue'
 import { accountsApi } from '@/api/accounts'
 import { ROLES } from '@/constants'
 import { logout, setUser, sessionStore } from '@/stores'
-import { dateTime, money } from '@/utils/format'
+import { date } from '@/utils/format'
 import { toast } from '@/toast'
 
 const router = useRouter()
