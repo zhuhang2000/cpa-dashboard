@@ -16,6 +16,7 @@ from api.dependencies import (
     require_admin,
     require_user,
 )
+from core.constants import DAY_MS
 from services import accounts, usage
 from services.billing import MICRO, money
 
@@ -78,7 +79,7 @@ def _daily_series(tz_offset_minutes, start, days, rows, fields):
     by_day = {row["d"]: row for row in rows}
     series = []
     for index in range(days):
-        label = _time_label(start + index * usage.DAY_MS, tz_offset_minutes, date_only=True)
+        label = _time_label(start + index * DAY_MS, tz_offset_minutes, date_only=True)
         row = by_day.get(label)
         item = {"date": label}
         for name, convert in fields.items():
@@ -132,15 +133,6 @@ def usage_summary(
                 "tokens": row["tokens"] or 0,
             }
             for row in report["by_model"]
-        ],
-        "by_key": [
-            {
-                "key_id": row["key_id"],
-                "name": row["name"] or "已删除密钥",
-                "requests": row["requests"],
-                "cost": money(row["cost"]),
-            }
-            for row in report["by_key"]
         ],
     }
 

@@ -8,10 +8,10 @@ business modules.
 
 import datetime
 
+from core.constants import DAY_MS
 from core.db import get_setting, now_ms, set_setting, transaction
 from services import accounts, api_keys, billing, pricing, promotions
 
-DAY_MS = 86400000
 KEY_CLOCK_SKEW_MS = 5 * 60 * 1000
 
 
@@ -102,12 +102,6 @@ def summary(conn, user_id, days, tz_offset_minutes, now=None):
         "ORDER BY cost DESC, requests DESC LIMIT 8",
         (user_id, start),
     ).fetchall()
-    by_key = conn.execute(
-        "SELECT l.key_id, k.name, COUNT(*) AS requests, SUM(l.cost_micro) AS cost "
-        "FROM usage_logs l LEFT JOIN api_keys k ON k.id = l.key_id "
-        "WHERE l.user_id = ? AND l.ts >= ? GROUP BY l.key_id ORDER BY cost DESC LIMIT 8",
-        (user_id, start),
-    ).fetchall()
     return {
         "today": totals(today),
         "month": totals(month_start(now, tz_offset_minutes)),
@@ -119,7 +113,6 @@ def summary(conn, user_id, days, tz_offset_minutes, now=None):
         ).fetchone()[0],
         "daily": [dict(row) for row in daily],
         "by_model": [dict(row) for row in by_model],
-        "by_key": [dict(row) for row in by_key],
     }
 
 
