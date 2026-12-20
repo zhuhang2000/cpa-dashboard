@@ -100,7 +100,14 @@
       </div>
     </div>
 
-    <CodexSetup v-if="items.length" v-model="configKeyId" :keys="items" :reveal="reveal" />
+    <AgentSetup v-if="items.length">
+      <template #codex>
+        <CodexSetup v-model="configKeyId" :keys="items" :reveal="reveal" />
+      </template>
+      <template #deepseek>
+        <DeepSeekSetup v-model="configKeyId" :keys="items" :reveal="reveal" />
+      </template>
+    </AgentSetup>
 
     <!-- create / edit -->
     <Modal :open="formOpen" :title="editing ? '编辑密钥' : '创建密钥'" @close="formOpen = false">
@@ -184,7 +191,9 @@ import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
+import AgentSetup from '@/components/onboarding/AgentSetup.vue'
 import CodexSetup from '@/components/onboarding/CodexSetup.vue'
+import DeepSeekSetup from '@/components/onboarding/DeepSeekSetup.vue'
 import { keysApi } from '@/api/api_keys'
 import { KEY_STATES, KeyStatus } from '@/constants'
 import { siteStore, sessionStore } from '@/stores'
