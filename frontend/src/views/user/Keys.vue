@@ -107,6 +107,9 @@
       <template #deepseek>
         <DeepSeekSetup v-model="configKeyId" :keys="items" :reveal="reveal" />
       </template>
+      <template #workbuddy>
+        <WorkBuddySetup v-model="configKeyId" :keys="items" :reveal="reveal" />
+      </template>
     </AgentSetup>
 
     <!-- create / edit -->
@@ -194,6 +197,7 @@ import StatusBadge from '@/components/base/StatusBadge.vue'
 import AgentSetup from '@/components/onboarding/AgentSetup.vue'
 import CodexSetup from '@/components/onboarding/CodexSetup.vue'
 import DeepSeekSetup from '@/components/onboarding/DeepSeekSetup.vue'
+import WorkBuddySetup from '@/components/onboarding/WorkBuddySetup.vue'
 import { keysApi } from '@/api/api_keys'
 import { KEY_STATES, KeyStatus } from '@/constants'
 import { siteStore, sessionStore } from '@/stores'

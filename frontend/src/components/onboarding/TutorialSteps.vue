@@ -5,7 +5,10 @@
 
   <Modal :open="open" :title="step.title" xwide @close="open = false">
     <p class="caption" aria-live="polite">{{ step.description }}</p>
-    <p v-if="step.note" class="note">{{ step.note }}</p>
+    <p v-if="step.note || step.link" class="note">
+      {{ step.note }}
+      <RouterLink v-if="step.link" :to="step.link.to" target="_blank" rel="noopener">{{ step.link.label }}</RouterLink>
+    </p>
     <div :key="index" class="viewer">
       <div v-if="failed" class="feedback" role="alert">
         示意图加载失败
@@ -91,6 +94,9 @@ watch(open, (visible, _, cleanup) => {
 .note,
 .navigation {
   font-size: 13px;
+}
+.note a {
+  text-decoration: underline;
 }
 .viewer {
   position: relative;

@@ -42,3 +42,16 @@
   color: var(--accent-text);
   font-weight: 600;
 }
+.setup-steps.compact {
+  border-bottom: 0;
+}
+.setup-steps.compact li {
+  border-top: 0;
+  padding-block: 14px 0;
+}
+.setup-steps.compact h4 {
+  margin-bottom: 3px;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--text);
+}
