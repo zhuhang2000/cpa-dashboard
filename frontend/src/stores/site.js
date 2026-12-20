@@ -6,6 +6,9 @@ export const siteStore = reactive({
   get siteName() {
     return this.status?.site_name || 'API 控制台'
   },
+  get apiBase() {
+    return (this.status?.public_api_base || '').trim().replace(/\/+$/, '')
+  },
   get events() {
     return this.status?.checkin?.events || []
   },

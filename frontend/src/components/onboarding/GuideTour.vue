@@ -32,7 +32,6 @@
         <div class="guide-count">{{ index + 1 }} / {{ steps.length }}</div>
         <div class="guide-title">{{ step.title }}</div>
         <p class="guide-body">{{ step.body }}</p>
-        <p v-if="step.tip" class="guide-tip"><Icon name="coins" :size="15" />{{ step.tip }}</p>
         <div class="guide-actions">
           <button v-if="!isLast" class="btn btn-ghost btn-sm guide-skip" @click="close">跳过</button>
           <button v-if="index > 0" class="btn btn-sm" @click="go(index - 1)">上一步</button>
@@ -80,24 +79,23 @@ const steps = computed(() => [
   {
     target: 'key',
     title: '第二步：创建 API 密钥',
-    body: '密钥是你调用接口的凭证，等同于账户余额，请勿泄露或提交到公开仓库。',
+    body: '在「API 密钥」页创建密钥。请妥善保管，切勿泄露或提交到公开仓库。',
   },
   {
     target: 'connect',
     title: '第三步：配置 Codex',
-    body: '推荐用「Cockpit Tools」配置 Codex「接入地址」和「API 密钥」；第一次接触 Codex 可以先看「Codex 介绍」。',
+    body: '在「API 密钥」页一键复制 Codex 配置。需要切换 API 和订阅账号时，可选择「工具配置」。',
   },
   {
     target: 'usage',
     title: '查看用量',
-    body: '开始调用后，这里和上方的「消费趋势」会显示每天的花费和各模型的消费。点「查看明细」可以看每一次请求。',
+    body: '这里可以查看每日费用、请求数和 Tokens。每次调用的记录可在「用量明细」页查看。',
   },
   {
     target: 'contact',
     side: 'left',
     title: '有问题随时找我们',
     body: '需要兑换码、充值遇到问题或不会配置，点这里扫码加管理员微信。',
-    tip: '新用户联系管理员可领20$体验金',
   },
 ])
 
@@ -341,18 +339,6 @@ function onKey(e) {
   margin: 6px 0 0;
   color: var(--text-2);
   font-size: 13.5px;
-}
-.guide-tip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: 13px;
-  font-weight: 500;
 }
 .guide-actions {
   display: flex;

@@ -28,7 +28,7 @@
             maxlength="200"
             placeholder="https://api.example.com"
           />
-          <div class="field-hint">用户调用接口的地址（即 CLIProxyAPI 对外地址），显示在概览页的快速开始中</div>
+          <div class="field-hint">用户调用接口的地址（即 CLIProxyAPI 对外地址），用于「API 密钥」页的 Codex 配置</div>
         </div>
         <div class="field" style="margin-bottom: 0">
           <label class="toggle">

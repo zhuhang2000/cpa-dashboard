@@ -100,6 +100,8 @@
       </div>
     </div>
 
+    <CodexSetup v-if="items.length" v-model="configKeyId" :keys="items" :reveal="reveal" />
+
     <!-- create / edit -->
     <Modal :open="formOpen" :title="editing ? '编辑密钥' : '创建密钥'" @close="formOpen = false">
       <form id="key-form" @submit.prevent="save">
@@ -182,6 +184,7 @@ import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
+import CodexSetup from '@/components/onboarding/CodexSetup.vue'
 import { keysApi } from '@/api/api_keys'
 import { KEY_STATES, KeyStatus } from '@/constants'
 import { siteStore, sessionStore } from '@/stores'
@@ -198,6 +201,7 @@ const formOpen = ref(false)
 const editing = ref(null)
 const removing = ref(null)
 const createdKey = ref('')
+const configKeyId = ref(null)
 const form = reactive({ name: '', quota: '', expires: '' })
 
 const atLimit = computed(() => items.value.length >= maxKeys.value)
@@ -267,6 +271,7 @@ async function save() {
       toast.success('已保存')
     } else {
       const data = await keysApi.createKey(payload)
+      configKeyId.value = data.item.id
       createdKey.value = data.key
     }
     formOpen.value = false
@@ -308,6 +313,8 @@ onMounted(async () => {
   if (route.query.create) {
     router.replace({ query: {} })
     openCreate()
+  } else if (route.hash === '#codex') {
+    document.getElementById('codex')?.scrollIntoView({ block: 'nearest' })
   }
 })
 </script>
