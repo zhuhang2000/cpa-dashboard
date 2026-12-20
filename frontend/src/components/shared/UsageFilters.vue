@@ -29,34 +29,27 @@
         @change="set({ to: $event.target.value })"
       />
     </template>
-    <select
-      :value="filters.keyId"
-      class="select input-sm"
-      aria-label="密钥"
-      @change="set({ keyId: $event.target.value })"
-    >
-      <option value="">全部密钥</option>
-      <option v-for="k in keys" :key="k.id" :value="String(k.id)">{{ k.name }}</option>
-    </select>
-    <select
-      :value="filters.model"
-      class="select input-sm"
-      aria-label="模型"
-      @change="set({ model: $event.target.value })"
-    >
-      <option value="">全部模型</option>
-      <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
-    </select>
-    <select
-      :value="filters.status"
-      class="select input-sm"
-      aria-label="状态"
-      @change="set({ status: $event.target.value })"
-    >
-      <option value="">全部状态</option>
-      <option value="success">成功</option>
-      <option value="failed">失败</option>
-    </select>
+    <SelectMenu
+      :model-value="filters.keyId"
+      :options="keyOptions"
+      class="input-sm"
+      label="密钥"
+      @change="set({ keyId: $event })"
+    />
+    <SelectMenu
+      :model-value="filters.model"
+      :options="modelOptions"
+      class="input-sm"
+      label="模型"
+      @change="set({ model: $event })"
+    />
+    <SelectMenu
+      :model-value="filters.status"
+      :options="STATUS_OPTIONS"
+      class="input-sm"
+      label="状态"
+      @change="set({ status: $event })"
+    />
   </div>
 </template>
 
@@ -80,6 +73,9 @@ export function usageQuery(f) {
 </script>
 
 <script setup>
+import { computed } from 'vue'
+import SelectMenu from '@/components/base/SelectMenu.vue'
+
 const PRESETS = [
   { key: 'today', label: '今天' },
   { key: '7d', label: '近 7 天' },
@@ -89,11 +85,24 @@ const PRESETS = [
 ]
 
 const filters = defineModel({ type: Object, required: true })
-defineProps({
+const props = defineProps({
   keys: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['change'])
+const keyOptions = computed(() => [
+  { value: '', label: '全部密钥' },
+  ...props.keys.map((k) => ({ value: String(k.id), label: k.name })),
+])
+const modelOptions = computed(() => [
+  { value: '', label: '全部模型' },
+  ...props.models.map((model) => ({ value: model, label: model })),
+])
+const STATUS_OPTIONS = [
+  { value: '', label: '全部状态' },
+  { value: 'success', label: '成功' },
+  { value: 'failed', label: '失败' },
+]
 
 function set(patch) {
   filters.value = { ...filters.value, ...patch }
@@ -110,8 +119,9 @@ function set(patch) {
   padding-bottom: 14px;
 }
 .usage-filters .input,
-.usage-filters .select {
+.usage-filters :deep(.select) {
   width: auto;
   min-width: 140px;
+  max-width: 100%;
 }
 </style>

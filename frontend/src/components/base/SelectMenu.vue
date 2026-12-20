@@ -61,7 +61,7 @@ const props = defineProps({
   label: { type: String, default: '' },
   placeholder: { type: String, default: '' },
 })
-const value = defineModel({ type: String, default: '' })
+const value = defineModel({ type: [String, Number], default: '' })
 const emit = defineEmits(['change'])
 
 const listId = useId()
@@ -75,6 +75,7 @@ const list = usePopover({
     top: `${rect.bottom + 4}px`,
     left: `${rect.left}px`,
     minWidth: `${rect.width}px`,
+    maxWidth: `${innerWidth - rect.left - 8}px`,
     maxHeight: `${Math.max(120, innerHeight - rect.bottom - 16)}px`,
   }),
 })
@@ -128,5 +129,11 @@ function onKeydown(e) {
 /* Same as an empty .input's placeholder. */
 .select-menu.placeholder {
   color: var(--faint);
+}
+.dropdown-item {
+  min-height: 36px;
+  height: auto;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
 }
 </style>
