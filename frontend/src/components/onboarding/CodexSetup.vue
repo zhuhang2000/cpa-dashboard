@@ -1,8 +1,5 @@
 <template>
-  <SetupPanel v-model="selectedId" :keys="keys">
-    <template #action="{ selected }">
-      <CopyButton :key="selected.id" :text="() => copyConfig(selected)" primary label="复制 config.toml" />
-    </template>
+  <SetupPanel v-model="selectedId" :keys="keys" :reveal="reveal">
     <template #default="{ selected }">
       <ol class="setup-steps">
         <li>
@@ -22,42 +19,28 @@
         </li>
         <li>
           <h3>新建配置文件</h3>
-          <p>在同一目录下新建 <code>config.toml</code>，粘贴上方复制的内容，保存后<strong>重启 Codex</strong>。</p>
+          <p>
+            在同一目录下新建 <code>config.toml</code>，点击下方按钮复制配置，粘贴到文件中，保存后<strong
+              >重启 Codex</strong
+            >。
+          </p>
+          <div class="row wrap config-actions">
+            <CopyButton :key="selected.id" :text="() => copyConfig(selected)" primary label="复制 config.toml" />
+            <span class="muted">配置含完整密钥，请勿分享。</span>
+          </div>
         </li>
       </ol>
-      <details class="preview">
-        <summary>
-          <span>预览配置（密钥已隐藏）</span>
-          <span class="muted">配置含完整密钥，请勿分享。</span>
-        </summary>
-        <pre>{{ config(selected.masked) }}</pre>
-      </details>
-      <details class="tools">
-        <summary class="row-between wrap">
-          <span class="row"><Icon name="arrow-right-left" />需要在 API 和 ChatGPT 订阅账号间切换？</span>
-          <span class="row">使用 Cockpit Tools<Icon name="chevron-down" :size="16" /></span>
-        </summary>
-        <div class="row-between wrap tools-content">
-          <div class="row wrap">
-            <span class="field-label">API 密钥</span>
-            <code>{{ selected.masked }}</code>
-            <CopyButton :key="selected.id" :text="() => reveal(selected)" label="复制密钥" />
-          </div>
-          <div class="row wrap">
-            <span class="field-label">接入地址</span>
-            <code>{{ siteStore.apiBase }}</code>
-            <CopyButton :text="siteStore.apiBase" label="复制地址" />
-          </div>
-          <a
-            class="row"
-            href="https://apiguide.tomtromino.workers.dev/guidance/api-guide#tool-intro"
-            target="_blank"
-            rel="noopener"
-          >
-            Cockpit Tools 教程<Icon name="external" :size="14" />
-          </a>
-        </div>
-      </details>
+      <div class="row-between tools">
+        <span class="row"><Icon name="arrow-right-left" />需要在 API 和 ChatGPT 订阅账号间切换？</span>
+        <a
+          class="row nowrap"
+          href="https://apiguide.tomtromino.workers.dev/guidance/api-guide#tool-intro"
+          target="_blank"
+          rel="noopener"
+        >
+          Cockpit Tools 教程<Icon name="external" :size="14" />
+        </a>
+      </div>
     </template>
   </SetupPanel>
 </template>
@@ -117,56 +100,47 @@ async function copyConfig(selected) {
     margin-top: 6px;
   }
 }
-summary {
-  cursor: pointer;
-  color: var(--accent-text);
+.config-actions {
+  margin-top: 12px;
 }
-.preview .muted {
-  display: inline-block;
-  margin-left: 20px;
+.config-actions .muted {
+  font-size: 13px;
 }
-.tools summary {
+.tools {
   padding: 12px 16px;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   font-weight: 600;
 }
-.tools summary::-webkit-details-marker {
-  display: none;
-}
-.tools summary span:first-child {
-  color: var(--text);
-}
-.tools summary svg {
+.tools svg {
   flex: none;
   color: var(--accent-text);
 }
-.tools[open] summary span:last-child svg {
-  transform: rotate(180deg);
-}
-.tools-content {
-  padding: 14px 4px 0;
-}
 @media (max-width: 540px) {
-  .preview .muted {
-    display: block;
-    margin: 4px 0 0 14px;
+  .config-actions .btn {
+    padding-inline: 8px;
+    font-size: 13px;
   }
-  .tools summary {
+  .tools {
     padding: 12px;
     gap: 8px;
+    font-size: 13px;
     text-wrap: balance;
   }
-  .tools summary span:last-child {
-    margin-left: 26px;
-  }
 }
-pre {
-  margin: 8px 0 0;
-  padding: 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font: 12px/1.6 var(--mono);
-  white-space: pre-wrap;
+@media (max-width: 360px) {
+  .config-actions .muted {
+    font-size: 12px;
+  }
+  .tools {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .tools span svg {
+    display: none;
+  }
+  .tools a {
+    gap: 4px;
+  }
 }
 </style>

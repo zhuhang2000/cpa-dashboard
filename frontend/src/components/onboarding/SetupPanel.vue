@@ -6,7 +6,12 @@
       <div class="row wrap">
         <label for="agent-key" class="field-label">API 密钥</label>
         <SelectMenu id="agent-key" v-model="selectedId" :options="keyOptions" label="API 密钥" />
-        <slot name="action" :selected="selected" />
+        <CopyButton :key="selected.id" :text="() => reveal(selected)" primary label="复制密钥" />
+      </div>
+      <div class="row wrap">
+        <span class="field-label">接入地址</span>
+        <code>{{ siteStore.apiBase }}</code>
+        <CopyButton :text="siteStore.apiBase" label="复制地址" />
       </div>
       <slot :selected="selected" />
     </template>
@@ -15,12 +20,14 @@
 
 <script setup>
 import { computed, watch } from 'vue'
+import CopyButton from '@/components/base/CopyButton.vue'
 import SelectMenu from '@/components/base/SelectMenu.vue'
 import { KeyState, KeyStatus } from '@/constants'
 import { siteStore } from '@/stores'
 
 const props = defineProps({
   keys: { type: Array, required: true },
+  reveal: { type: Function, required: true },
 })
 const selectedId = defineModel({ type: Number, default: null })
 // 余额不足时仍可提前配置，充值后恢复调用。

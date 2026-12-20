@@ -84,7 +84,7 @@ const steps = computed(() => [
   {
     target: 'connect',
     title: '第三步：配置 Codex',
-    body: '在「API 密钥」页一键复制 Codex 配置。需要切换 API 和订阅账号时，展开「使用 Cockpit Tools」。',
+    body: '在「API 密钥」页一键复制 Codex 配置。需要在 API 和 ChatGPT 订阅账号间切换时，查看「Cockpit Tools 教程」。',
   },
   {
     target: 'usage',
