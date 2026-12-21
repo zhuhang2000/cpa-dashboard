@@ -62,9 +62,6 @@
                   {{ sessionStore.user?.username }}
                   <HonorDisplay placement="menu" />
                 </div>
-                <div class="muted" style="font-size: 12.5px">
-                  {{ sessionStore.user?.email || ROLES[sessionStore.role]?.label }}
-                </div>
               </div>
               <HonorDisplay placement="link" />
               <RouterLink to="/settings" class="dropdown-item"><Icon name="user" :size="16" />个人设置</RouterLink>
@@ -90,7 +87,6 @@ import GuideTour from '@/components/onboarding/GuideTour.vue'
 import Icon from '@/components/base/Icon.vue'
 import NoticeBell from '@/components/notices/NoticeBell.vue'
 import { usePopover } from '@/composables/usePopover'
-import { ROLES } from '@/constants'
 import { canOpen, logout, siteStore, sessionStore, themeStore, toggleChristmas, toggleTheme } from '@/stores'
 import { money } from '@/utils/format'
 
