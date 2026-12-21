@@ -55,17 +55,27 @@
           <p v-if="selected.rule" class="card-sub">{{ selected.rule }}</p>
         </div>
         <div v-if="earned.has(selected.id)" class="row actions">
-          <button type="button" class="btn" :disabled="saving" @click="toggle('equipped_badge')">
-            {{ wornBadge === selected ? '卸下勋章' : '佩戴勋章' }}
+          <button
+            type="button"
+            class="btn btn-sm equip-btn"
+            :class="{ active: wornBadge === selected }"
+            :aria-pressed="wornBadge === selected"
+            :disabled="saving"
+            @click="toggle('equipped_badge')"
+          >
+            <Icon :name="wornBadge === selected ? 'check' : 'plus'" :size="14" />
+            {{ wornBadge === selected ? '勋章佩戴中' : '佩戴勋章' }}
           </button>
           <button
             type="button"
-            class="btn"
-            :class="{ 'btn-primary': wornTitle !== selected }"
+            class="btn btn-sm equip-btn"
+            :class="{ active: wornTitle === selected }"
+            :aria-pressed="wornTitle === selected"
             :disabled="saving"
             @click="toggle('equipped_title')"
           >
-            {{ wornTitle === selected ? '卸下称号' : '佩戴称号' }}
+            <Icon :name="wornTitle === selected ? 'check' : 'plus'" :size="14" />
+            {{ wornTitle === selected ? '称号佩戴中' : '佩戴称号' }}
           </button>
         </div>
       </div>
@@ -289,8 +299,26 @@ onMounted(load)
   padding: 2px;
 }
 .details {
-  border-top: 1px solid var(--border);
-  padding-top: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  gap: 12px 16px;
+}
+.equip-btn {
+  --btn-bg: var(--surface);
+  --btn-color: var(--text-2);
+  --btn-border: var(--border-strong);
+  --btn-shadow: none;
+  border-radius: 999px;
+}
+.equip-btn.active {
+  --btn-bg: var(--accent-soft);
+  --btn-color: var(--accent-text);
+  --btn-border: color-mix(in srgb, var(--accent) 42%, var(--border));
+  --btn-hover-bg: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  --btn-hover-border: var(--accent);
+  --btn-active-bg: color-mix(in srgb, var(--accent) 22%, var(--surface));
 }
 .rarity {
   background: var(--surface-3);
@@ -369,7 +397,7 @@ onMounted(load)
     height: 12px;
   }
   .details {
-    padding-top: 12px;
+    padding: 12px;
   }
   .actions {
     width: 100%;
