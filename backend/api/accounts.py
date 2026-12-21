@@ -65,6 +65,7 @@ def register(
         runtime.settings.get("allow_register"),
         runtime.cfg["session_days"],
         request.headers.get("User-Agent", ""),
+        tz_offset_minutes=runtime.cfg["tz_offset_minutes"],
     )
     if row["invited_by"] is not None:
         runtime.worker.trigger()
@@ -125,7 +126,7 @@ def update_profile(
 
 @router.get("/api/user/honors")
 def get_honors(user=Depends(require_user), conn=Depends(get_connection)):
-    """查看已获得的勋章及当前佩戴的勋章和称号。"""
+    """查看已获得的勋章、称号及当前佩戴状态。"""
     return honors.get_status(conn, user["id"])
 
 
@@ -133,7 +134,7 @@ def get_honors(user=Depends(require_user), conn=Depends(get_connection)):
 def update_honors(
     user=Depends(require_user), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    """传入 equipped_badge 或 equipped_title，使用勋章标识佩戴，null 卸下，省略则保留。"""
+    """传入 equipped_badge 或 equipped_title，使用对应标识佩戴，null 卸下，省略则保留。"""
     return honors.equip(conn, user["id"], data)
 
 

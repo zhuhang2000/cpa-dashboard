@@ -248,6 +248,19 @@ SCHEMA_V15 = """
 CREATE INDEX idx_users_invited_by ON users(invited_by) WHERE invited_by IS NOT NULL;
 """
 
+SCHEMA_V16 = """
+CREATE TABLE event_invite_codes (
+    code TEXT PRIMARY KEY COLLATE NOCASE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    gift_id TEXT NOT NULL,
+    bonus_micro INTEGER NOT NULL CHECK (bonus_micro >= 0),
+    max_uses INTEGER NOT NULL CHECK (max_uses > 0),
+    used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+    UNIQUE (user_id, event_id, gift_id)
+);
+"""
+
 MIGRATIONS = [
     SCHEMA_V1,
     SCHEMA_V2,
@@ -264,6 +277,7 @@ MIGRATIONS = [
     SCHEMA_V13,
     SCHEMA_V14,
     SCHEMA_V15,
+    SCHEMA_V16,
 ]
 
 

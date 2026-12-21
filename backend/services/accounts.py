@@ -14,6 +14,8 @@ from core.security import (
     verify_password,
 )
 from services import billing
+from services.events.checkin import local_clock
+from services.events.definitions import EVENTS
 
 # last_active_at is written at most this often per user, keeping page loads read-only.
 ACTIVE_TOUCH_MS = 10 * 60 * 1000
@@ -152,7 +154,61 @@ def list_invites(conn, user_id, page, size, offset):
     }
 
 
-def register(conn, data, ip, limiter, allow_register, session_days, user_agent=""):
+def _resolve_invite(conn, code, now, tz_offset_minutes):
+    """Resolve the owner and consume any event use inside the registration transaction."""
+    if not code:
+        return None, None
+    is_event = "-" in code
+    if is_event:
+        invite = conn.execute(
+            "SELECT c.user_id, c.event_id, c.gift_id, c.bonus_micro "
+            "FROM event_invite_codes c JOIN users u ON u.id = c.user_id "
+            "WHERE c.code = ? AND u.status = ?",
+            (code, UserStatus.ACTIVE),
+        ).fetchone()
+    else:
+        invite = conn.execute(
+            "SELECT id AS user_id FROM users WHERE invite_code = ? AND status = ?",
+            (code, UserStatus.ACTIVE),
+        ).fetchone()
+    if invite is None:
+        raise ApiError(400, "邀请码无效，请检查或清空后重试")
+    if not is_event:
+        return invite["user_id"], None
+    event = EVENTS.get(invite["event_id"])
+    today = local_clock(now, tz_offset_minutes)["today"]
+    if today < invite["gift_id"]:
+        raise ApiError(400, "该活动邀请码尚未生效")
+    if not event or today > event.end.isoformat():
+        raise ApiError(400, "该活动邀请码已过期，请使用普通邀请码或清空后重试")
+    updated = conn.execute(
+        "UPDATE event_invite_codes SET used_count = used_count + 1 "
+        "WHERE code = ? AND used_count < max_uses",
+        (code,),
+    )
+    if updated.rowcount != 1:
+        raise ApiError(400, "该活动邀请码已达使用上限，请使用普通邀请码或清空后重试")
+    return invite["user_id"], invite
+
+
+def _credit_invite(conn, inviter_id, user_id, special):
+    amount = billing.to_micro(INVITE_BONUS)
+    billing.apply_credit(conn, inviter_id, amount, TxType.INVITE, note="邀请好友注册")
+    billing.apply_credit(conn, user_id, amount, TxType.INVITE, note="使用邀请码注册")
+    if special and special["bonus_micro"]:
+        extra = special["bonus_micro"]
+        ref = f"{special['event_id']}/{special['gift_id']}"
+        billing.apply_credit(
+            conn, inviter_id, extra, TxType.INVITE, ref=ref, note="圣诞特别邀请额外赠金"
+        )
+        billing.apply_credit(
+            conn, user_id, extra, TxType.INVITE, ref=ref, note="使用圣诞特别邀请码额外赠金"
+        )
+
+
+def register(
+    conn, data, ip, limiter, allow_register, session_days, user_agent="", tz_offset_minutes=0
+):
     """Create the account, credit both sides of an invitation and sign in atomically."""
     if not allow_register:
         raise ApiError(403, "当前未开放注册")
@@ -168,28 +224,19 @@ def register(conn, data, ip, limiter, allow_register, session_days, user_agent="
         raise ApiError(429, "注册过于频繁，请稍后再试")
     password_hash = hash_password(password)
     with transaction(conn):
+        now = now_ms()
         if find_by_username(conn, username):
             raise ApiError(409, "用户名已被占用")
         if email and conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
             raise ApiError(409, "该邮箱已注册")
-        inviter_id = None
-        if invite_code:
-            inviter = conn.execute(
-                "SELECT id FROM users WHERE invite_code = ? AND status = ?",
-                (invite_code, UserStatus.ACTIVE),
-            ).fetchone()
-            if inviter is None:
-                raise ApiError(400, "邀请码无效，请检查或清空后重试")
-            inviter_id = inviter["id"]
+        inviter_id, special = _resolve_invite(conn, invite_code, now, tz_offset_minutes)
         user_id = conn.execute(
             "INSERT INTO users (username, email, password_hash, created_at, last_active_at, invited_by) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (username, email, password_hash, now_ms(), now_ms(), inviter_id),
+            (username, email, password_hash, now, now, inviter_id),
         ).lastrowid
         if inviter_id is not None:
-            amount = billing.to_micro(INVITE_BONUS)
-            billing.apply_credit(conn, inviter_id, amount, TxType.INVITE, note="邀请好友注册")
-            billing.apply_credit(conn, user_id, amount, TxType.INVITE, note="使用邀请码注册")
+            _credit_invite(conn, inviter_id, user_id, special)
         token, max_age = start_session(conn, user_id, ip, session_days, user_agent)
     return get(conn, user_id), token, max_age
 

@@ -58,8 +58,8 @@ def new_redeem_code():
     return "-".join(raw[i : i + 4] for i in range(0, 16, 4))
 
 
-def new_invite_code():
-    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(8))
+def new_invite_code(length=8):
+    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(length))
 
 
 class RateLimiter:
