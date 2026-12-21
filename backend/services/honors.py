@@ -13,8 +13,9 @@ def grant(conn, user_id, honor_id, earned_at, source):
     )
     if added.rowcount:
         conn.execute(
-            "UPDATE users SET equipped_badge = ? WHERE id = ? AND equipped_badge IS NULL",
-            (honor_id, user_id),
+            "UPDATE users SET equipped_badge = COALESCE(equipped_badge, ?), "
+            "equipped_title = COALESCE(equipped_title, ?) WHERE id = ?",
+            (honor_id, honor_id, user_id),
         )
 
 
