@@ -1,7 +1,7 @@
 <template>
-  <dialog ref="panel" :aria-label="theme.dialogLabel || gift.name" @click.self="panel.close()" @close="stopReveal">
+  <dialog ref="panel" :aria-label="gift.name" @click.self="panel.close()" @close="stopReveal">
     <div class="stage" :class="{ revealed }">
-      <button class="close" aria-label="关闭" @click="panel.close()"><Icon name="x" /></button>
+      <button type="button" class="close" aria-label="关闭" @click="panel.close()"><Icon name="x" /></button>
       <div class="sky" aria-hidden="true">
         <component :is="theme.pendants" v-if="theme.pendants" />
       </div>
@@ -23,8 +23,26 @@
             >{{ gift.attendance }}日全勤 · {{ gift.honor.rarity }}勋章<b>{{ gift.honor.name }}</b></span
           >
         </p>
+        <template v-if="gift.invite">
+          <div class="invite-box">
+            <code class="invite-code">{{ gift.invite.code }}</code>
+            <div class="invite-meta">
+              {{ exhausted ? '已用完' : `有效至 ${gift.expiresOn}` }} · 已用 {{ gift.invite.used_count }} /
+              {{ gift.invite.max_uses }} 次
+            </div>
+            <CopyButton
+              v-if="!exhausted"
+              class="invite-link-btn"
+              :text="inviteLink(gift.invite.code)"
+              label="复制邀请链接"
+            />
+          </div>
+          <p class="invite-total">
+            邀请新用户注册，双方各得 <b>{{ money(siteStore.status.invite_bonus + gift.invite.bonus) }}</b>
+          </p>
+        </template>
         <p v-else>{{ gift.wish }}</p>
-        <button class="accept" @click="accept">{{ gift.review ? '珍藏这份祝福' : '收下祝福' }}</button>
+        <button type="button" class="accept" @click="accept">{{ gift.review ? '珍藏这份祝福' : '收下祝福' }}</button>
       </div>
     </div>
   </dialog>
@@ -33,12 +51,15 @@
   >
 </template>
 <script setup>
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import CopyButton from '@/components/base/CopyButton.vue'
 import Icon from '@/components/base/Icon.vue'
 import HonorMedal from '@/components/honors/HonorMedal.vue'
-import { money } from '@/utils/format'
+import { siteStore } from '@/stores'
+import { inviteLink, money } from '@/utils/format'
 
 const props = defineProps({ gift: { type: Object, required: true }, theme: { type: Object, required: true } })
+const exhausted = computed(() => props.gift.invite.used_count >= props.gift.invite.max_uses)
 const emit = defineEmits(['sending', 'collect'])
 const panel = ref(null)
 const scene = ref(null)
@@ -142,9 +163,14 @@ dialog {
   width: min(380px, 92vw);
   max-height: 100dvh;
 }
+dialog:modal {
+  overscroll-behavior: contain;
+}
 dialog::backdrop {
   background: rgba(4, 26, 23, 0.69);
   backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .stage {
   isolation: isolate;
@@ -174,7 +200,8 @@ dialog::backdrop {
 .sky svg {
   width: 100%;
 }
-button {
+.close,
+.accept {
   cursor: pointer;
   border: none;
   color: inherit;
@@ -295,11 +322,60 @@ button {
   font-size: 20px;
   letter-spacing: 3px;
 }
+.invite-box {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid #e4be7866;
+  background: #04242099;
+  display: grid;
+  gap: 8px;
+}
+.invite-code {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffe5a7;
+  user-select: all;
+}
+.invite-meta {
+  font-size: 12px;
+  color: #d6ebe2;
+}
+.invite-link-btn {
+  --btn-color: #fff7dc;
+  --btn-bg: #145b4f;
+  --btn-border: #e4be7880;
+  --btn-hover-bg: #17685a;
+  --btn-active-bg: #104b42;
+  border-radius: 999px;
+}
+.result .invite-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+  font-size: clamp(12px, 3.8vw, 16px);
+  font-weight: 600;
+}
+.invite-total b {
+  font-size: clamp(22px, 7.5vw, 32px);
+  line-height: 1.3;
+  color: #ffda80;
+  text-shadow: 0 1px 12px #ffbb3538;
+}
 .result p {
   text-wrap: balance;
   font-size: 14px;
   margin: 4px 0 20px;
   color: #f4f1d9;
+}
+.result p:has(+ p) {
+  margin-bottom: 8px;
 }
 .accept {
   position: relative;
@@ -342,7 +418,8 @@ button {
   .revealed .result strong {
     animation: reveal 0.5s 0.58s both;
   }
-  .revealed .result p {
+  .revealed .result p,
+  .revealed .result .invite-box {
     animation-delay: 0.73s;
   }
   .revealed .result .accept {
@@ -427,11 +504,21 @@ button {
     font-size: 13px;
     margin: 0 0 8px;
   }
+  .medal svg {
+    width: 52px;
+  }
+  .invite-box {
+    padding: 8px 10px;
+    margin: 6px 0 8px;
+  }
   .accept {
     padding: 6px 24px;
   }
 }
-@media (max-height: 550px) {
+@media (max-height: 700px) {
+  .stage:has(.invite-box) .scene {
+    width: min(100%, 36dvh);
+  }
   dialog {
     overflow: auto;
   }

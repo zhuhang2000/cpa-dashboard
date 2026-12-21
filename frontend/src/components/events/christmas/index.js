@@ -13,6 +13,4 @@ export default {
   title: '圣诞奇遇记',
   countdown: '圣诞节',
   greeting: '圣诞快乐！',
-  finale: '圣诞大奖',
-  dialogLabel: '圣诞礼物',
 }

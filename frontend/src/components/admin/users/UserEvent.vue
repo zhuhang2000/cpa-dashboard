@@ -15,14 +15,18 @@
         <dt>累计奖励</dt>
         <dd class="num text-success">{{ money(calendar.total_amount) }}</dd>
         <template v-for="day in offers" :key="day.gift_id">
-          <template v-if="day.reward.type === 'model_discount'">
-            <dt>模型{{ discountText(day.reward.rate) }}</dt>
-            <dd>{{ day.status !== 'claimed' ? '未领取' : expired ? '已领取 · 已过期' : '已领取' }}</dd>
-          </template>
-          <template v-else-if="day.reward.type === 'recharge_match'">
-            <dt>充值优惠券</dt>
-            <dd>{{ day.status === 'claimed' ? '已领取' : '未领取' }}</dd>
-          </template>
+          <dt>{{ day.name }}</dt>
+          <dd v-if="day.status !== 'claimed'">未领取</dd>
+          <dd v-else-if="day.reward.type === 'model_discount'">
+            {{ expired ? '已领取 · 已过期' : '已领取' }} · {{ discount(day.reward.rate) }}
+          </dd>
+          <dd v-else-if="day.reward.type === 'recharge_match'">{{ voucherStatus(day.reward.expires_on) }}</dd>
+          <dd v-else-if="day.reward.type === 'special_invite'">
+            <span class="mono">{{ day.reward.code }}</span> · 已用 {{ day.reward.used_count }} /
+            {{ day.reward.max_uses }}
+            <template v-if="expired"> · 已过期</template>
+            <template v-else> · 有效至 {{ giftDate(calendar.ends_on) }}</template>
+          </dd>
         </template>
         <template v-if="calendar.completion_honor">
           <dt>全勤勋章</dt>
@@ -48,9 +52,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { eventsApi } from '@/api/events'
 import Icon from '@/components/base/Icon.vue'
-import { discountText } from '@/components/events/rewards'
-import { honors } from '@/components/honors/honors'
-import { dateTime, money } from '@/utils/format'
+import { giftDate } from '@/components/events/rewards'
+import { honorById } from '@/components/honors/honors'
+import { dateTime, discount, money } from '@/utils/format'
 
 const props = defineProps({ user: { type: Object, required: true }, event: { type: Object, required: true } })
 const states = { claimed: '已签到', missed: '已错过', available: '未签到', locked: '未开放' }
@@ -59,7 +63,11 @@ const error = ref('')
 const busy = ref(false)
 const expired = computed(() => calendar.value.today > calendar.value.ends_on)
 const offers = computed(() => calendar.value.days.filter((day) => day.reward.type !== 'credit'))
-const honor = computed(() => honors.find((item) => item.id === calendar.value.completion_honor))
+const honor = computed(() => honorById(calendar.value.completion_honor))
+
+function voucherStatus(until) {
+  return calendar.value.today > until ? '已领取 · 已过期' : `已领取 · 至 ${giftDate(until)}`
+}
 
 async function load() {
   if (busy.value) return

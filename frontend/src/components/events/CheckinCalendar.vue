@@ -20,7 +20,7 @@
         :key="gift.gift_id"
         class="day"
         :class="{ today: gift.status === 'available', claimed: gift.status === 'claimed', finale: isFinal(gift) }"
-        :aria-label="`${giftDate(gift.gift_id)}，${gift.name}，${label(gift)}`"
+        :aria-label="`${giftDate(gift.gift_id)}，${gift.name}，${gift.status === 'claimed' ? '已领取' : label(gift)}`"
         :title="
           gift.status === 'locked'
             ? `${giftDate(gift.gift_id)}解锁`
@@ -65,11 +65,11 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { eventsApi } from '@/api/events'
 import Icon from '@/components/base/Icon.vue'
-import { honors } from '@/components/honors/honors'
+import { honorById } from '@/components/honors/honors'
 import { refreshUser } from '@/stores'
 import { toast } from '@/toast'
 import GiftDialog from './GiftDialog.vue'
-import { giftDate, rewardDetails, rewardLabel } from './rewards'
+import { giftDate, rewardDetails } from './rewards'
 import christmas from './christmas'
 
 const props = defineProps({ eventId: { type: String, required: true } })
@@ -78,10 +78,21 @@ const calendar = ref(null)
 const theme = computed(() => themes[calendar.value.theme] || {})
 const todayIndex = computed(() => calendar.value.days.findIndex((gift) => gift.gift_id === calendar.value.today))
 const remaining = computed(() => calendar.value.days.length - todayIndex.value - 1)
-const honor = computed(
-  () => calendar.value.completed && honors.find((item) => item.id === calendar.value.completion_honor),
-)
-const selected = ref(null)
+const honor = computed(() => calendar.value.completed && honorById(calendar.value.completion_honor))
+const selection = ref(null)
+const selected = computed(() => {
+  if (!selection.value) return null
+  const { id, review } = selection.value
+  const gift = calendar.value?.days.find((day) => day.gift_id === id)
+  if (!gift) return null
+  return {
+    ...gift,
+    ...rewardDetails(gift, calendar.value.ends_on),
+    review,
+    honor: isFinal(gift) && honor.value,
+    attendance: calendar.value.days.length.toLocaleString('zh-CN-u-nu-hanidec'),
+  }
+})
 const days = ref(null)
 const folded = ref(false)
 const dialog = ref(null)
@@ -92,9 +103,9 @@ function isFinal(gift) {
 }
 function label(gift) {
   if (gift.status === 'available') return '立即领取'
-  if (gift.status === 'claimed') return rewardLabel(gift)
+  if (gift.status === 'claimed') return gift.name
   if (gift.status === 'missed') return '已错过'
-  return isFinal(gift) && theme.value.finale ? theme.value.finale : '未解锁'
+  return isFinal(gift) ? gift.name : '未解锁'
 }
 function toggleFold() {
   folded.value = !folded.value
@@ -107,11 +118,12 @@ async function centerDay() {
   const el = row.children[todayIndex.value]
   if (el) row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2
 }
-async function load() {
+async function load({ silent = false } = {}) {
   try {
     calendar.value = await eventsApi.status(props.eventId)
-    centerDay()
+    if (!silent) centerDay()
   } catch (e) {
+    if (silent) return
     calendar.value = null
     toast.error(e.message)
   }
@@ -127,7 +139,6 @@ async function open(event, gift) {
       calendar.value = result.calendar
       refreshUser({ force: true })
       if (result.already_claimed || !calendar.value.active) return
-      gift = result
     } catch (e) {
       toast.error(e.message)
       await load()
@@ -136,17 +147,10 @@ async function open(event, gift) {
       busy.value = false
     }
   }
-  selected.value = {
-    name: gift.name,
-    art: gift.art,
-    amount: gift.amount,
-    review,
-    ...rewardDetails(gift, calendar.value.ends_on),
-    honor: isFinal(gift) && honor.value,
-    attendance: calendar.value.days.length.toLocaleString('zh-CN-u-nu-hanidec'),
-  }
+  selection.value = { id: gift.gift_id, review }
   await nextTick()
   dialog.value?.open(origin)
+  if (review && gift.reward.code) load({ silent: true })
 }
 onMounted(load)
 </script>
@@ -245,7 +249,7 @@ header b {
   position: relative;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(76px, 1fr);
+  grid-auto-columns: minmax(max-content, 1fr);
   gap: clamp(6px, 1cqw, 15px);
   flex: 1;
   min-width: 0;
@@ -262,7 +266,8 @@ header b {
   justify-content: space-between;
   gap: 3px;
   height: 140px;
-  padding: 12px 0 10px;
+  min-width: 76px;
+  padding: 12px 4px 10px;
   background: linear-gradient(160deg, #316152e8, #164439f5);
   border: 1px solid #bed7ab54;
   border-radius: 46% 46% 12px 12px / 25px 25px 12px 12px;
@@ -412,12 +417,12 @@ header b {
   .days {
     margin: 40px 0 0;
     padding: 4px 12px 13px;
-    grid-auto-columns: minmax(82px, 1fr);
     gap: 9px;
   }
   .day {
     height: 128px;
-    padding: 9px 0 7px;
+    min-width: 82px;
+    padding: 9px 4px 7px;
   }
   .fold {
     top: 10px;
