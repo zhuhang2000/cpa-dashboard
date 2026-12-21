@@ -1,6 +1,8 @@
 <template>
-  <h1 class="auth-title">创建账号</h1>
-  <p class="auth-sub">注册后按新手指引接入Codex</p>
+  <template v-if="!christmas">
+    <h1 class="auth-title">创建账号</h1>
+    <p class="auth-sub">注册后按新手指引接入Codex</p>
+  </template>
 
   <div v-if="!siteStore.status?.allow_register" class="alert alert-warning">
     <Icon name="lock" :size="16" />
@@ -16,7 +18,7 @@
         class="input"
         autocomplete="username"
         placeholder="3-32 位字母、数字、下划线"
-        autofocus
+        :autofocus="!christmas"
       />
     </div>
     <div class="field">
@@ -55,26 +57,28 @@
       />
     </div>
     <div class="field">
-      <label for="reg-invite">邀请码 <span class="faint">（选填）</span></label>
+      <label for="reg-invite">
+        <template v-if="christmas">圣诞邀请码</template>
+        <template v-else>邀请码 <span class="faint">（选填）</span></template>
+      </label>
       <input
         id="reg-invite"
         v-model.trim="form.inviteCode"
         class="input"
         autocomplete="off"
-        placeholder="请输入邀请码"
-        :aria-describedby="siteStore.status?.invite_bonus ? 'reg-invite-hint' : undefined"
+        :placeholder="christmas && offer ? `${offer.prefix}-XXXXXX` : '请输入邀请码'"
+        :required="christmas"
+        :aria-describedby="inviteHint ? 'reg-invite-hint' : undefined"
       />
-      <div v-if="siteStore.status?.invite_bonus" id="reg-invite-hint" class="field-hint">
-        使用邀请码注册，你和邀请人各得 {{ siteStore.status.invite_bonus }} 美元赠金。
-      </div>
+      <div v-if="inviteHint" id="reg-invite-hint" class="field-hint">{{ inviteHint }}</div>
     </div>
     <div v-if="error" class="alert alert-danger" style="margin-bottom: 16px">
       <Icon name="alert" :size="16" />
       <div class="alert-body">{{ error }}</div>
     </div>
-    <button class="btn btn-primary btn-lg btn-block" :disabled="loading">
+    <button class="btn btn-primary btn-lg btn-block" :disabled="loading || !!unavailable">
       <Icon v-if="loading" name="loader" :size="16" />
-      {{ loading ? '注册中…' : '注册并登录' }}
+      {{ loading ? '注册中…' : unavailable || (christmas ? '注册并领取赠金' : '注册并登录') }}
     </button>
   </form>
   <p class="auth-foot">已有账号？<RouterLink to="/login">直接登录</RouterLink></p>
@@ -88,7 +92,9 @@ import PasswordInput from '@/components/base/PasswordInput.vue'
 import { accountsApi } from '@/api/accounts'
 import { setUser, siteStore } from '@/stores'
 import { toast } from '@/toast'
+import { isChristmasInvite } from '@/utils/format'
 
+const props = defineProps({ christmas: Boolean })
 const router = useRouter()
 const route = useRoute()
 const form = reactive({ username: '', email: '', password: '', confirm: '', inviteCode: '' })
@@ -96,6 +102,23 @@ const loading = ref(false)
 const error = ref('')
 // The confirmation field shows and hides together with the password.
 const showPassword = ref(false)
+const offer = computed(() => siteStore.christmasInvite)
+const unavailable = computed(() => {
+  if (!props.christmas) return ''
+  if (!offer.value) return '圣诞邀请暂不可用'
+  const today = siteStore.status.checkin.today
+  if (today < offer.value.valid_on) return '圣诞邀请尚未开始'
+  if (today > offer.value.expires_on) return '圣诞邀请已结束'
+  return ''
+})
+const inviteHint = computed(() => {
+  const base = siteStore.status?.invite_bonus
+  if (props.christmas) return offer.value ? `有效期至 ${offer.value.expires_on} 当天结束（站点时间）。` : ''
+  if (isChristmasInvite(form.inviteCode)) {
+    return `有效期至 ${offer.value.expires_on}，注册成功后双方各得 ${base + offer.value.bonus} 美元赠金。`
+  }
+  return base ? `使用邀请码注册，你和邀请人各得 ${base} 美元赠金。` : ''
+})
 
 watch(
   () => route.query.invite,
@@ -116,6 +139,7 @@ const strength = computed(() => {
 })
 
 async function submit() {
+  if (loading.value || unavailable.value) return
   error.value = ''
   if (!/^[A-Za-z0-9_-]{3,32}$/.test(form.username)) {
     error.value = '用户名需为 3-32 位字母、数字、下划线或短横线'
@@ -127,6 +151,10 @@ async function submit() {
   }
   if (form.password !== form.confirm) {
     error.value = '两次输入的密码不一致'
+    return
+  }
+  if (props.christmas && !isChristmasInvite(form.inviteCode)) {
+    error.value = '请输入圣诞邀请码，或切换到普通注册'
     return
   }
   loading.value = true

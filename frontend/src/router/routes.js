@@ -66,5 +66,10 @@ export const routes = [
       { path: 'register', component: Register, meta: { title: '注册' } },
     ],
   },
+  {
+    path: '/register/christmas',
+    component: () => import('@/views/auth/ChristmasRegister.vue'),
+    meta: { guest: true, title: '圣诞邀请注册' },
+  },
   { path: '/:pathMatch(.*)*', component: () => import('@/views/NotFound.vue'), meta: { title: '页面不存在' } },
 ]

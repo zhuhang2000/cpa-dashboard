@@ -15,6 +15,9 @@ export const siteStore = reactive({
   get activeEvents() {
     return this.events.filter((event) => event.active)
   },
+  get christmasInvite() {
+    return this.events.find((event) => event.theme === 'christmas')?.special_invite
+  },
 })
 
 let statusPromise = null

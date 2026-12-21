@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { setUnauthorizedHandler } from '@/api/http'
 import { canOpen, ensureStatus, ensureUser, setUser, siteStore, sessionStore } from '@/stores'
+import { isChristmasInvite } from '@/utils/format'
 import { routes } from './routes'
 
 const router = createRouter({
@@ -26,6 +27,9 @@ function firstEventVisit(userId) {
 
 router.beforeEach(async (to, from) => {
   await ensureStatus()
+  if (to.path === '/register' && isChristmasInvite(to.query.invite)) {
+    return { path: '/register/christmas', query: to.query, replace: true }
+  }
   const needsAuth = to.matched.some((r) => r.meta.auth)
   if (needsAuth || to.meta.guest) await ensureUser()
   if (needsAuth && !sessionStore.user) return '/login'

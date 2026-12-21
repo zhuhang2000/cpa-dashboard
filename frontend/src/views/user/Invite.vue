@@ -35,8 +35,8 @@
       <div v-if="inviteCode">
         <label class="field-label" for="invite-link">邀请链接</label>
         <div class="invite-link">
-          <input id="invite-link" class="input" readonly :value="inviteLink" @focus="$event.target.select()" />
-          <CopyButton primary :text="inviteLink" label="复制邀请链接" />
+          <input id="invite-link" class="input" readonly :value="link" @focus="$event.target.select()" />
+          <CopyButton primary :text="link" label="复制邀请链接" />
         </div>
       </div>
     </section>
@@ -84,13 +84,13 @@ import { accountsApi } from '@/api/accounts'
 import { usePagedList } from '@/composables/usePagedList'
 import { sessionStore, siteStore } from '@/stores'
 import { toast } from '@/toast'
-import { date, money, num } from '@/utils/format'
+import { date, inviteLink, money, num } from '@/utils/format'
 
 const invites = usePagedList(accountsApi.listInvites)
 const ready = computed(() => invites.total_rebate != null)
 const loading = computed(() => !ready.value && invites.loading)
 const inviteCode = computed(() => sessionStore.user?.invite_code)
-const inviteLink = computed(() => `${window.location.origin}/register?invite=${encodeURIComponent(inviteCode.value)}`)
+const link = computed(() => inviteLink(inviteCode.value))
 const generating = ref(false)
 
 onMounted(() => invites.load())

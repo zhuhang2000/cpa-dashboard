@@ -7,9 +7,9 @@
     @click.stop="copy"
   >
     <Transition name="swap" mode="out-in">
-      <Icon :key="copied" :name="copied ? 'check' : 'copy'" :size="15" />
+      <Icon :key="!!copied" :name="copied ? 'check' : 'copy'" :size="15" />
     </Transition>
-    <span v-if="label">{{ copied ? '已复制' : label }}</span>
+    <span v-if="label">{{ copied === null ? label : copied ? '已复制' : '复制失败，请重试' }}</span>
   </button>
 </template>
 
@@ -26,17 +26,16 @@ const props = defineProps({
   primary: Boolean,
 })
 
-const copied = ref(false)
+const copied = ref(null)
 
 // 对勾与 toast 同进同出：toast 弹出时对勾弹入，toast 开始淡出时复制图标弹回。对勾期间再点不重复复制。
 async function copy() {
-  if (copied.value) return
+  if (copied.value !== null) return
   const ok = typeof props.text === 'function' ? await copyLazy(props.text()) : await copyText(props.text)
   if (ok === null) return
-  if (!ok) return toast.error('复制失败，请手动选择复制')
-  copied.value = true
-  await toast.success('已复制到剪贴板')
-  copied.value = false
+  copied.value = ok
+  await (ok ? toast.success('已复制到剪贴板') : toast.error('复制失败，请手动选择复制'))
+  copied.value = null
 }
 </script>
 

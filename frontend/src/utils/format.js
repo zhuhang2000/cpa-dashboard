@@ -1,5 +1,14 @@
 import { siteStore } from '@/stores'
 
+export function isChristmasInvite(code) {
+  const prefix = siteStore.christmasInvite?.prefix
+  return !!prefix && typeof code === 'string' && code.trim().toUpperCase().startsWith(`${prefix}-`)
+}
+
+export function inviteLink(code) {
+  return `${window.location.origin}/register?invite=${encodeURIComponent(code)}`
+}
+
 export function currency() {
   return siteStore.status?.currency_symbol || '$'
 }
