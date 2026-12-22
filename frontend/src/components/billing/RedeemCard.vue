@@ -31,58 +31,71 @@
             <path fill="#e8b84a" d="M3 0h1v1H3zM2 1h1v1H2zM4 1h1v1H4zM3 2h1v1H3z" />
             <path fill="#fff3c4" d="M3 1h1v1H3z" />
           </svg>
-          小提示
+          获取额度
         </span>
-        <svg
-          class="bubble-icon"
-          viewBox="0 0 12 14"
-          width="36"
-          height="42"
-          shape-rendering="crispEdges"
-          aria-hidden="true"
-        >
-          <path fill="#2b2633" d="M2 1h8v1H2zM1 2h1v10H1zM10 2h1v1h-1zM11 3h1v9h-1zM2 12h9v1H2z" />
-          <path fill="#4a3d55" d="M2 2h1v10H2z" />
-          <path fill="#6a5878" d="M3 2h7v9H3z" />
-          <path fill="#efe4c6" d="M10 3h1v9h-1zM3 11h7v1H3z" />
-          <path fill="#d0aa55" d="M8 2h2v1H8zM9 3h1v1H9zM9 9h1v1H9zM8 10h2v1H8z" />
-          <path fill="#c8473c" d="M4 11h1v3H4z" />
-          <path fill="#62d0f5" d="M5 3h3v1H5zM4 4h1v1H4zM8 4h1v2H8zM6 6h2v1H6zM6 7h1v1H6zM6 9h1v1H6z" />
-          <path class="spark-a" fill="#a6e6fb" d="M0 4h1v1H0zM11 0h1v1h-1z" />
-          <path class="spark-b" fill="#a6e6fb" d="M0 9h1v1H0z" />
-        </svg>
-        <div class="bubble-body">
-          <div class="bubble-title">还没有兑换码？</div>
-          <div class="bubble-actions">
-            <a
-              v-if="shopUrl"
-              class="bubble-btn primary"
-              :href="shopUrl"
-              target="_blank"
-              rel="noopener noreferrer"
+        <div class="bubble-choices">
+          <a v-if="shopUrl" class="bubble-choice primary" :href="shopUrl" target="_blank" rel="noopener noreferrer">
+            <svg
+              class="choice-icon"
+              viewBox="0 0 10 10"
+              width="20"
+              height="20"
+              shape-rendering="crispEdges"
+              aria-hidden="true"
             >
-              <span>前往购买兑换码</span>
-              <svg
-                class="px-ext"
-                viewBox="0 0 7 7"
-                width="11"
-                height="11"
-                shape-rendering="crispEdges"
-                aria-hidden="true"
-              >
-                <path d="M2 0h5v5H6V1H2zM5 1h1v1H5zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM1 5h1v1H1z" />
-              </svg>
-            </a>
-            <button
-              type="button"
-              class="bubble-btn"
-              aria-haspopup="dialog"
-              :aria-expanded="contactAdmin.open"
-              @click="contactAdmin.toggle"
+              <path
+                fill="#2f2f2d"
+                d="M3 0h4v1H3zM2 1h1v1H2zM7 1h1v1H7zM1 2h1v1H1zM8 2h1v1H8zM0 3h1v4H0zM9 3h1v4H9zM1 7h1v1H1zM8 7h1v1H8zM2 8h1v1H2zM7 8h1v1H7zM3 9h4v1H3z"
+              />
+              <path fill="#eab338" d="M3 1h4v1H3zM2 2h6v1H2zM1 3h8v4H1zM2 7h6v1H2zM3 8h4v1H3z" />
+              <path fill="#fff3c4" d="M3 2h3v1H3zM2 3h1v3H2z" />
+              <path fill="#c88a1e" d="M7 4h1v3H7zM4 7h3v1H4zM3 8h4v1H3z" />
+              <path fill="#b47412" d="M4 3h2v4H4z" />
+              <path fill="#fff3c4" d="M4 3h1v3H4z" opacity="0.6" />
+            </svg>
+            <span class="choice-text">
+              <span class="choice-title">
+                自助购买
+                <svg
+                  class="px-ext"
+                  viewBox="0 0 7 7"
+                  width="10"
+                  height="10"
+                  shape-rendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  <path d="M2 0h5v5H6V1H2zM5 1h1v1H5zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM1 5h1v1H1z" />
+                </svg>
+              </span>
+              <span class="choice-sub">24h自动发货</span>
+            </span>
+          </a>
+          <button
+            type="button"
+            class="bubble-choice"
+            aria-haspopup="dialog"
+            :aria-expanded="contactAdmin.open"
+            @click="contactAdmin.toggle"
+          >
+            <svg
+              class="choice-icon"
+              viewBox="0 0 9 9"
+              width="20"
+              height="20"
+              shape-rendering="crispEdges"
+              aria-hidden="true"
             >
-              联系管理员
-            </button>
-          </div>
+              <path fill="#2f2f2d" d="M1 0h7v1H1zM0 1h1v5H0zM8 1h1v5H8zM1 6h1v1H1zM3 6h5v1H3zM1 7h3v1H1z" />
+              <path fill="#6ec498" d="M1 1h7v5H1z" />
+              <path fill="#a8e8c6" d="M1 1h7v1H1zM1 2h1v3H1z" />
+              <path fill="#4b9e74" d="M1 5h7v1H1zM2 6h1v1H2z" />
+              <path fill="#2f2f2d" d="M2 3h1v1H2zM4 3h1v1H4zM6 3h1v1H6z" />
+            </svg>
+            <span class="choice-text">
+              <span class="choice-title">人工直充</span>
+              <span class="choice-sub">联系管理员</span>
+            </span>
+          </button>
         </div>
       </div>
       <ClaudeArt class="claude-art" />
@@ -152,15 +165,14 @@ async function redeem() {
   height: 38px;
 }
 
-/* Help row: the dialog bubble, which opens the app-wide contact-admin panel (it holds the WeChat QR), and the
-   mascot "speaking" it from the right (it faces left). */
+/* Help row: the dialog bubble (self-service purchase + contact-admin) and the mascot "speaking" it from the right. */
 .pane.help {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
-  padding-block: 14px;
+  padding: 14px 24px;
   border-top: 1px solid var(--border);
 }
 /* Transparent (switches sun/moon with the theme), 5:4 like its art, at 3px per art pixel: the bubble's grid.
@@ -191,25 +203,14 @@ async function redeem() {
   --tab-hi: #f7f0dc;
   --tab-lo: #cdbf9c;
   --tab-text: #2f2f2d;
-  --btn-bg: #eef2f6;
-  --btn-hover: #f7f9fc;
-  --btn-hi: #ffffff;
-  --btn-lo: #b9c4d0;
-  --btn-text: #2f2f2d;
-  --btn-primary-bg: #f1d58c;
-  --btn-primary-hover: #f7e09f;
-  --btn-primary-hi: #fbf0c8;
-  --btn-primary-lo: #c8a14c;
-  --btn-primary-text: #2f2f2d;
+  --choice-hover: rgba(255, 255, 255, 0.48);
+  --sep: rgba(74, 88, 108, 0.24);
+  --choice-accent: #9a6b16;
   position: relative;
   isolation: isolate;
   /* Balances the tab sticking out above. */
   margin-top: var(--u2);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: calc(var(--u2) + 14px) calc(var(--u2) + 14px) calc(var(--u2) + 12px) calc(var(--u2) + 12px);
-  border: 0;
+  padding: calc(var(--u2) + 12px) calc(var(--u2) + 4px) calc(var(--u2) + 4px);
   background:
     linear-gradient(var(--ink), var(--ink)) left var(--u) top var(--u) / var(--u) var(--u) no-repeat,
     linear-gradient(var(--ink), var(--ink)) right var(--u) top var(--u) / var(--u) var(--u) no-repeat,
@@ -223,7 +224,6 @@ async function redeem() {
     linear-gradient(var(--ink), var(--ink)) left var(--u2) bottom 0 / calc(100% - var(--u4)) var(--u) no-repeat,
     linear-gradient(var(--ink), var(--ink)) left 0 top var(--u2) / var(--u) calc(100% - var(--u4)) no-repeat,
     linear-gradient(var(--ink), var(--ink)) right 0 top var(--u2) / var(--u) calc(100% - var(--u4)) no-repeat;
-  text-align: left;
 }
 :root[data-theme='dark'] .bubble {
   --ink: #4a4d57;
@@ -239,16 +239,9 @@ async function redeem() {
   --tab-hi: #4d4534;
   --tab-lo: #2a2519;
   --tab-text: #efe3c2;
-  --btn-bg: #2e374a;
-  --btn-hover: #374259;
-  --btn-hi: #3e4a63;
-  --btn-lo: #191e29;
-  --btn-text: #e6ebf5;
-  --btn-primary-bg: #c9963b;
-  --btn-primary-hover: #d8a64c;
-  --btn-primary-hi: #e4b862;
-  --btn-primary-lo: #8a621f;
-  --btn-primary-text: #1c1408;
+  --choice-hover: rgba(255, 255, 255, 0.08);
+  --sep: rgba(180, 198, 224, 0.16);
+  --choice-accent: #eab338;
 }
 /* Panel: one-pixel speckles from three square-dot grids of different sizes, so they read as scattered. */
 .bubble::before {
@@ -301,7 +294,7 @@ async function redeem() {
     var(--u2) var(--u) var(--ink),
     calc(var(--u) * 3) 0 var(--ink);
 }
-/* "小提示" tab riding the top frame: one-pixel notched ink outline, bevelled cream face. */
+/* "获取额度" tab riding the top frame: one-pixel notched ink outline, bevelled cream face. */
 .bubble-tab {
   position: absolute;
   top: calc(var(--u) * -1);
@@ -323,104 +316,158 @@ async function redeem() {
   font-size: 12px;
   font-weight: 600;
 }
-.bubble-body {
-  min-width: 0;
-}
-.bubble-title {
-  color: var(--title);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.35;
-  text-shadow: 1px 1px 0 var(--title-shadow);
-}
-.bubble-actions {
-  margin-top: 8px;
+.bubble-choices {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
 }
-.bubble-btn {
-  display: inline-flex;
+.bubble-choice {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-block-size: 28px;
-  padding: 4px 10px;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-block-size: 44px;
+  padding: 6px 12px 6px 18px;
   border: 0;
-  border-radius: 0;
-  background: var(--btn-bg);
-  color: var(--btn-text);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--title);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.3;
   text-decoration: none;
+  text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow:
-    0 0 0 2px var(--ink),
-    inset 0 2px 0 var(--btn-hi),
-    inset 2px 0 0 var(--btn-hi),
-    inset 0 -2px 0 var(--btn-lo),
-    inset -2px 0 0 var(--btn-lo);
+  transition: background-color 0.18s ease;
 }
-.bubble-btn:hover {
-  background: var(--btn-hover);
+.bubble-choice + .bubble-choice::before {
+  content: '';
+  position: absolute;
+  left: -4.5px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--sep) 28%, var(--sep) 72%, transparent);
+  pointer-events: none;
 }
-.bubble-btn:active {
+.bubble-choice:hover,
+.bubble-choice:focus-visible {
+  background: var(--choice-hover);
+}
+.bubble-choice:active {
   transform: translateY(1px);
 }
-.bubble-btn:focus-visible {
+.bubble-choice:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
-.bubble-btn.primary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
+.bubble-choice::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  margin-top: -1px;
+  background: currentColor;
   box-shadow:
-    0 0 0 2px var(--ink),
-    inset 0 2px 0 var(--btn-primary-hi),
-    inset 2px 0 0 var(--btn-primary-hi),
-    inset 0 -2px 0 var(--btn-primary-lo),
-    inset -2px 0 0 var(--btn-primary-lo);
+    0 -4px,
+    0 -2px,
+    0 2px,
+    0 4px,
+    2px -2px,
+    2px 0,
+    2px 2px,
+    4px 0;
+  opacity: 0;
+  pointer-events: none;
 }
-.bubble-btn.primary:hover {
-  background: var(--btn-primary-hover);
+.bubble-choice.primary::after,
+.bubble-choice.primary .px-ext {
+  color: var(--choice-accent);
 }
+.bubble-choice.primary::after,
+.bubble-choice:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bubble-choice.primary::after,
+  .bubble-choice:is(:hover, :focus-visible)::after {
+    animation: rpg-cursor 1.1s steps(1) infinite;
+  }
+}
+.bubble-choices:has(.bubble-choice:not(.primary):is(:hover, :focus-visible)) .bubble-choice.primary::after {
+  opacity: 0;
+  animation: none;
+}
+.choice-icon,
 .px-ext {
   flex: none;
+}
+.choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.choice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-shadow: 1px 1px 0 var(--title-shadow);
+}
+.choice-sub {
+  color: var(--body);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.px-ext {
   fill: currentColor;
 }
-.spark-a {
-  animation: bubble-twinkle 1.6s steps(1) infinite;
-}
-.spark-b {
-  animation: bubble-twinkle 1.6s steps(1) 0.8s infinite;
-}
-@keyframes bubble-twinkle {
+@keyframes rpg-cursor {
   50% {
-    opacity: 0.15;
+    transform: translateX(var(--u));
   }
 }
 @media (pointer: coarse) {
-  .bubble-btn {
-    min-block-size: 36px;
-    padding: 6px 12px;
+  .bubble-choice {
+    min-block-size: 48px;
+    padding: 8px 14px 8px 20px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .spark-a,
-  .spark-b {
-    animation: none;
-  }
-}
-/* Too narrow: drop the decorative mascot, the bubble's tail and its book. */
+/* Too narrow: drop the decorative mascot and bubble tail, and let choices span full width. */
 @container (max-width: 440px) {
+  .pane.help {
+    justify-content: stretch;
+  }
+  .bubble {
+    flex: 1;
+    min-width: 0;
+  }
   .claude-art,
-  .bubble-icon,
   .bubble::after {
     display: none;
+  }
+}
+@container (max-width: 320px) {
+  .bubble-choices {
+    flex-direction: column;
+  }
+  .bubble-choice {
+    justify-content: flex-start;
+  }
+  .bubble-choice + .bubble-choice::before {
+    left: 10px;
+    right: 10px;
+    top: -4.5px;
+    bottom: auto;
+    width: auto;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--sep) 20%, var(--sep) 80%, transparent);
   }
 }
 @media (max-width: 560px) {
