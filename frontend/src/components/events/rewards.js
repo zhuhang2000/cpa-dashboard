@@ -11,7 +11,7 @@ function discountText(rate) {
 }
 
 export function rewardDetails(gift, endsOn) {
-  const { type, rate, limit, expires_on } = gift.reward
+  const { type, rate, limit, percent, expires_on } = gift.reward
   if (type === 'model_discount') {
     return {
       headline: `全模型 ${discount(rate)}`,
@@ -20,8 +20,8 @@ export function rewardDetails(gift, endsOn) {
   }
   if (type === 'recharge_match') {
     return {
-      headline: '圣诞双倍礼遇',
-      wish: `充值享100%加赠，最高赠送 ${money(limit)}。可在 ${giftDate(expires_on)}结束前联系管理员充值。`,
+      headline: percent === 100 ? '圣诞双倍礼遇' : `充值加赠 ${percent}%`,
+      wish: `充值享 ${percent}% 加赠，最高赠送 ${money(limit)}。可在 ${giftDate(expires_on)}结束前联系管理员充值。`,
     }
   }
   if (type === 'special_invite') {

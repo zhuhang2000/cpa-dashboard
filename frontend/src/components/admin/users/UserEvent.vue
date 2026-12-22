@@ -20,7 +20,9 @@
           <dd v-else-if="day.reward.type === 'model_discount'">
             {{ expired ? '已领取 · 已过期' : '已领取' }} · {{ discount(day.reward.rate) }}
           </dd>
-          <dd v-else-if="day.reward.type === 'recharge_match'">{{ voucherStatus(day.reward.expires_on) }}</dd>
+          <dd v-else-if="day.reward.type === 'recharge_match'">
+            {{ voucherStatus(day.reward.expires_on) }} · 加赠 {{ day.reward.percent }}%
+          </dd>
           <dd v-else-if="day.reward.type === 'special_invite'">
             <span class="mono">{{ day.reward.code }}</span> · 已用 {{ day.reward.used_count }} /
             {{ day.reward.max_uses }}

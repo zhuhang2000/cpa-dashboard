@@ -59,6 +59,7 @@ def _reward_info(reward, claim):
         return {
             "type": "recharge_match",
             "limit": reward.limit,
+            "percent": reward.percent,
             "expires_on": reward.expires_on.isoformat(),
         }
     if isinstance(reward, SpecialInvite):
