@@ -9,6 +9,10 @@ export const siteStore = reactive({
   get apiBase() {
     return (this.status?.public_api_base || '').trim().replace(/\/+$/, '')
   },
+  get shopUrl() {
+    const url = (this.status?.redeem_shop_url ?? 'https://wzyp.cn/shop/TYQVB48P').trim()
+    return /^https?:\/\//i.test(url) ? url : ''
+  },
   get events() {
     return this.status?.checkin?.events || []
   },

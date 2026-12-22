@@ -24,13 +24,7 @@
       </div>
     </form>
     <div class="pane help">
-      <button
-        type="button"
-        class="bubble"
-        aria-haspopup="dialog"
-        :aria-expanded="contactAdmin.open"
-        @click="contactAdmin.toggle"
-      >
+      <div class="bubble">
         <span class="bubble-tab">
           <svg viewBox="0 0 5 5" width="15" height="15" shape-rendering="crispEdges" aria-hidden="true">
             <path fill="#6b4f3a" d="M0 4h1v1H0zM1 3h1v1H1z" />
@@ -57,18 +51,40 @@
           <path class="spark-a" fill="#a6e6fb" d="M0 4h1v1H0zM11 0h1v1h-1z" />
           <path class="spark-b" fill="#a6e6fb" d="M0 9h1v1H0z" />
         </svg>
-        <span class="bubble-text"><b>还没有兑换码？</b>点我联系管理员，有问必答</span>
-        <svg
-          class="bubble-next"
-          viewBox="0 0 5 3"
-          width="15"
-          height="9"
-          shape-rendering="crispEdges"
-          aria-hidden="true"
-        >
-          <path d="M0 0h5v1H0zM1 1h3v1H1zM2 2h1v1H2z" />
-        </svg>
-      </button>
+        <div class="bubble-body">
+          <div class="bubble-title">还没有兑换码？</div>
+          <div class="bubble-actions">
+            <a
+              v-if="shopUrl"
+              class="bubble-btn primary"
+              :href="shopUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>前往购买兑换码</span>
+              <svg
+                class="px-ext"
+                viewBox="0 0 7 7"
+                width="11"
+                height="11"
+                shape-rendering="crispEdges"
+                aria-hidden="true"
+              >
+                <path d="M2 0h5v5H6V1H2zM5 1h1v1H5zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM1 5h1v1H1z" />
+              </svg>
+            </a>
+            <button
+              type="button"
+              class="bubble-btn"
+              aria-haspopup="dialog"
+              :aria-expanded="contactAdmin.open"
+              @click="contactAdmin.toggle"
+            >
+              联系管理员
+            </button>
+          </div>
+        </div>
+      </div>
       <ClaudeArt class="claude-art" />
     </div>
   </div>
@@ -87,6 +103,7 @@ import { toast } from '@/toast'
 const emit = defineEmits(['redeemed'])
 // ¥1 buys credit_ratio units of credit.
 const ratio = computed(() => Number(siteStore.status?.credit_ratio) || 1)
+const shopUrl = computed(() => siteStore.shopUrl)
 const code = ref('')
 const redeeming = ref(false)
 
@@ -154,7 +171,7 @@ async function redeem() {
   height: 96px;
   margin: -6px 0;
 }
-/* Pixel dialog box on a --u grid, drawn as a raised pixel button: a 1-pixel ink outline with two-step rounded
+/* Pixel dialog box on a --u grid, drawn as a raised pixel panel: a 1-pixel ink outline with two-step rounded
    corners and a 1-pixel bevel inside it (light top/left, shade bottom/right), all background layers of the box;
    the speckled panel is ::before, inset by that 2-pixel frame. Colours are the art's palette, one set per theme. */
 .bubble {
@@ -174,6 +191,16 @@ async function redeem() {
   --tab-hi: #f7f0dc;
   --tab-lo: #cdbf9c;
   --tab-text: #2f2f2d;
+  --btn-bg: #eef2f6;
+  --btn-hover: #f7f9fc;
+  --btn-hi: #ffffff;
+  --btn-lo: #b9c4d0;
+  --btn-text: #2f2f2d;
+  --btn-primary-bg: #f1d58c;
+  --btn-primary-hover: #f7e09f;
+  --btn-primary-hi: #fbf0c8;
+  --btn-primary-lo: #c8a14c;
+  --btn-primary-text: #2f2f2d;
   position: relative;
   isolation: isolate;
   /* Balances the tab sticking out above. */
@@ -181,7 +208,7 @@ async function redeem() {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: calc(var(--u2) + 14px) calc(var(--u2) + 28px) calc(var(--u2) + 10px) calc(var(--u2) + 12px);
+  padding: calc(var(--u2) + 14px) calc(var(--u2) + 14px) calc(var(--u2) + 12px) calc(var(--u2) + 12px);
   border: 0;
   background:
     linear-gradient(var(--ink), var(--ink)) left var(--u) top var(--u) / var(--u) var(--u) no-repeat,
@@ -197,13 +224,6 @@ async function redeem() {
     linear-gradient(var(--ink), var(--ink)) left 0 top var(--u2) / var(--u) calc(100% - var(--u4)) no-repeat,
     linear-gradient(var(--ink), var(--ink)) right 0 top var(--u2) / var(--u) calc(100% - var(--u4)) no-repeat;
   text-align: left;
-  cursor: pointer;
-}
-.bubble:hover {
-  --panel: #dee5ec;
-}
-.bubble:active {
-  transform: translateY(2px);
 }
 :root[data-theme='dark'] .bubble {
   --ink: #4a4d57;
@@ -219,9 +239,16 @@ async function redeem() {
   --tab-hi: #4d4534;
   --tab-lo: #2a2519;
   --tab-text: #efe3c2;
-}
-:root[data-theme='dark'] .bubble:hover {
-  --panel: #293142;
+  --btn-bg: #2e374a;
+  --btn-hover: #374259;
+  --btn-hi: #3e4a63;
+  --btn-lo: #191e29;
+  --btn-text: #e6ebf5;
+  --btn-primary-bg: #c9963b;
+  --btn-primary-hover: #d8a64c;
+  --btn-primary-hi: #e4b862;
+  --btn-primary-lo: #8a621f;
+  --btn-primary-text: #1c1408;
 }
 /* Panel: one-pixel speckles from three square-dot grids of different sizes, so they read as scattered. */
 .bubble::before {
@@ -296,26 +323,74 @@ async function redeem() {
   font-size: 12px;
   font-weight: 600;
 }
-.bubble-text {
-  color: var(--body);
-  font-size: 13px;
-  line-height: 1.5;
+.bubble-body {
+  min-width: 0;
 }
-.bubble-text b {
-  display: block;
-  margin-bottom: 3px;
+.bubble-title {
   color: var(--title);
   font-size: 15px;
+  font-weight: 700;
   line-height: 1.35;
   text-shadow: 1px 1px 0 var(--title-shadow);
 }
-/* Blinking "more" cursor, bottom-right of the panel. */
-.bubble-next {
-  position: absolute;
-  right: var(--u4);
-  bottom: calc(var(--u) * 3);
-  fill: var(--body);
-  animation: bubble-next 1s steps(1) infinite;
+.bubble-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bubble-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 2px var(--ink),
+    inset 0 2px 0 var(--btn-hi),
+    inset 2px 0 0 var(--btn-hi),
+    inset 0 -2px 0 var(--btn-lo),
+    inset -2px 0 0 var(--btn-lo);
+}
+.bubble-btn:hover {
+  background: var(--btn-hover);
+}
+.bubble-btn:active {
+  transform: translateY(1px);
+}
+.bubble-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.bubble-btn.primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    inset 0 2px 0 var(--btn-primary-hi),
+    inset 2px 0 0 var(--btn-primary-hi),
+    inset 0 -2px 0 var(--btn-primary-lo),
+    inset -2px 0 0 var(--btn-primary-lo);
+}
+.bubble-btn.primary:hover {
+  background: var(--btn-primary-hover);
+}
+.px-ext {
+  flex: none;
+  fill: currentColor;
 }
 .spark-a {
   animation: bubble-twinkle 1.6s steps(1) infinite;
@@ -323,18 +398,18 @@ async function redeem() {
 .spark-b {
   animation: bubble-twinkle 1.6s steps(1) 0.8s infinite;
 }
-@keyframes bubble-next {
-  50% {
-    transform: translateY(var(--u));
-  }
-}
 @keyframes bubble-twinkle {
   50% {
     opacity: 0.15;
   }
 }
+@media (pointer: coarse) {
+  .bubble-btn {
+    min-block-size: 36px;
+    padding: 6px 12px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .bubble-next,
   .spark-a,
   .spark-b {
     animation: none;

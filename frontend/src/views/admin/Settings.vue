@@ -30,6 +30,18 @@
           />
           <div class="field-hint">用户调用接口的地址（即 CLIProxyAPI 对外地址），用于「API 密钥」页的 Codex 配置</div>
         </div>
+        <div class="field">
+          <label for="s-shop">兑换码购买链接</label>
+          <input
+            id="s-shop"
+            v-model.trim="form.redeem_shop_url"
+            class="input mono"
+            type="url"
+            maxlength="300"
+            placeholder="https://wzyp.cn/shop/TYQVB48P"
+          />
+          <div class="field-hint">显示在「充值中心」小提示中，留空则仅展示联系管理员</div>
+        </div>
         <div class="field" style="margin-bottom: 0">
           <label class="toggle">
             <input v-model="form.allow_register" type="checkbox" />
