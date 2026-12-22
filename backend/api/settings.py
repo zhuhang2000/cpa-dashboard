@@ -19,6 +19,7 @@ def get_status(runtime=Depends(get_runtime), conn=Depends(get_connection)):
     return {
         "site_name": settings.get("site_name"),
         "public_api_base": settings.get("public_api_base"),
+        "redeem_shop_url": settings.get("redeem_shop_url"),
         "notice_latest_at": latest_at(conn),
         "allow_register": settings.get("allow_register"),
         "invite_bonus": INVITE_BONUS,

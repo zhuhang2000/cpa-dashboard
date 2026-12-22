@@ -299,7 +299,29 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     assert "cpamp_price_discount" not in settings["settings"]
     status, _ = call(user, "GET", "/api/status")
     assert status["site_name"] == "Scenario portal"
+    assert status["redeem_shop_url"] == "https://wzyp.cn/shop/TYQVB48P"
     assert status["notice_latest_at"] is None
+
+    call(
+        admin,
+        "PUT",
+        "/api/admin/settings",
+        expected=400,
+        json={"redeem_shop_url": "javascript:alert(1)"},
+    )
+    updated, _ = call(
+        admin,
+        "PUT",
+        "/api/admin/settings",
+        json={"redeem_shop_url": "https://shop.example.test/demo"},
+    )
+    assert updated["settings"]["redeem_shop_url"] == "https://shop.example.test/demo"
+    status, _ = call(user, "GET", "/api/status")
+    assert status["redeem_shop_url"] == "https://shop.example.test/demo"
+    cleared, _ = call(admin, "PUT", "/api/admin/settings", json={"redeem_shop_url": "  "})
+    assert cleared["settings"]["redeem_shop_url"] == ""
+    status, _ = call(user, "GET", "/api/status")
+    assert status["redeem_shop_url"] == ""
 
     call(user, "POST", "/api/admin/notices", expected=403, json={"content": "not an admin"})
     published, _ = call(admin, "POST", "/api/admin/notices", json={"content": "系统维护通知"})

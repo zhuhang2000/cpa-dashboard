@@ -3,8 +3,9 @@
 import threading
 
 from core.db import get_setting, set_setting
+from core.errors import ApiError
 
-EDITABLE_SETTINGS = ("site_name", "public_api_base", "allow_register")
+EDITABLE_SETTINGS = ("site_name", "public_api_base", "redeem_shop_url", "allow_register")
 
 
 class RuntimeSettings:
@@ -33,11 +34,19 @@ class RuntimeSettings:
         return {name: self.get(name) for name in EDITABLE_SETTINGS}
 
     def update(self, values):
+        updates = dict(values)
+        if "redeem_shop_url" in updates:
+            url = str(updates["redeem_shop_url"] or "").strip()
+            if len(url) > 300:
+                raise ApiError(400, "购买链接过长")
+            if url and not url.lower().startswith(("http://", "https://")):
+                raise ApiError(400, "购买链接必须以 http:// 或 https:// 开头")
+            updates["redeem_shop_url"] = url
         with self._runtime_lock:
             conn = self.connect()
             try:
                 current = get_setting(conn, "runtime_settings", {}) or {}
-                current.update(values)
+                current.update(updates)
                 set_setting(conn, "runtime_settings", current)
             finally:
                 conn.close()

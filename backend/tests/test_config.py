@@ -127,6 +127,14 @@ def test_type_conversions(config_path):
     assert cfg["trust_proxy"] is True
 
 
+def test_redeem_shop_url_defaults_and_overrides(config_path):
+    config_path.write_text(SAMPLE_ENV)
+    assert config.load_config(config_path)["redeem_shop_url"] == "https://wzyp.cn/shop/TYQVB48P"
+
+    config_path.write_text(SAMPLE_ENV + "REDEEM_SHOP_URL=https://shop.example.test/cards\n")
+    assert config.load_config(config_path)["redeem_shop_url"] == "https://shop.example.test/cards"
+
+
 NODE2 = """
 NODE2_CPA_BASE_URL=http://10.0.0.2:8317
 NODE2_CPA_MANAGEMENT_KEY=node2-key

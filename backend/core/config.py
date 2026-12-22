@@ -105,4 +105,5 @@ def load_config(config_path: Path | None = None) -> dict:
             "bill_failed_requests": env["BILL_FAILED_REQUESTS"].lower() == "true",
         },
         "credit_ratio": float(env.get("PAYMENT_CREDIT_RATIO", "1.0")),
+        "redeem_shop_url": env.get("REDEEM_SHOP_URL", "https://wzyp.cn/shop/TYQVB48P").strip(),
     }
