@@ -36,7 +36,7 @@ const adminPages = [
   {
     path: 'users',
     component: () => import('@/views/admin/Users.vue'),
-    meta: { title: '用户管理', icon: 'users', staff: true },
+    meta: { title: '用户管理', icon: 'users' },
   },
   { path: 'codes', component: () => import('@/views/admin/Codes.vue'), meta: { title: '兑换码', icon: 'ticket' } },
   { path: 'prices', component: () => import('@/views/admin/Prices.vue'), meta: { title: '模型定价', icon: 'coins' } },

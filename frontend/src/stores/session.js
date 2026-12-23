@@ -13,10 +13,6 @@ export const sessionStore = reactive({
   get isAdmin() {
     return this.role === Role.ADMIN
   },
-
-  get isManager() {
-    return this.role === Role.MANAGER
-  },
 })
 
 const REFRESH_INTERVAL = 8000
@@ -61,8 +57,7 @@ export function setUser(user) {
 }
 
 export function canOpen(meta) {
-  if (!meta.admin) return true
-  return sessionStore.isAdmin || (sessionStore.isManager && Boolean(meta.staff))
+  return !meta.admin || sessionStore.isAdmin
 }
 
 export async function logout() {

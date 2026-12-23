@@ -3,18 +3,15 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">用户管理</h1>
-        <p v-if="sessionStore.isAdmin" class="page-desc">
-          点击用户名查看密钥、余额流水、调用记录和邀请记录，点铅笔可设置用户别名；按最近调用排序可找出长期不用的账号，勾选后可批量移到不活跃，或设置标签、任命标签管理员。
-        </p>
-        <p v-else class="page-desc">
-          这里列出由你负责的用户，你可以为他们充值或扣款。点击用户名查看余额流水，点铅笔可设置用户别名。
+        <p class="page-desc">
+          点击用户名查看密钥、余额流水、调用记录和邀请记录，点铅笔可设置用户别名；支持按标签筛选、为单个或多个用户设置多个标签，或勾选后批量移到不活跃。
         </p>
       </div>
     </div>
 
     <div class="card">
       <div class="card-header">
-        <div v-if="sessionStore.isAdmin" class="tabs">
+        <div class="tabs">
           <button class="tab" :class="{ active: !archived }" @click="setArchived(false)">用户列表</button>
           <button class="tab" :class="{ active: archived }" @click="setArchived(true)">不活跃用户</button>
         </div>
@@ -29,11 +26,16 @@
             </button>
             <button type="button" class="btn btn-sm btn-ghost" @click="selectAll(false)">取消选择</button>
           </div>
+          <SelectMenu
+            v-model="tagFilter"
+            :options="tagOptions"
+            class="input-sm tag-filter"
+            label="按标签筛选"
+            @change="users.load(1)"
+          />
           <SearchInput
             v-model="q"
-            :placeholder="
-              sessionStore.isAdmin ? '搜索用户名、别名、邮箱或标签，回车确认' : '搜索用户名、别名或邮箱，回车确认'
-            "
+            placeholder="搜索用户名、别名、邮箱或标签，回车确认"
             label="搜索用户"
             style="width: 300px"
             @search="users.load(1)"
@@ -53,7 +55,7 @@
         <table class="table">
           <thead>
             <tr>
-              <th v-if="sessionStore.isAdmin" class="select-col">
+              <th class="select-col">
                 <input
                   type="checkbox"
                   :checked="allSelected"
@@ -79,7 +81,7 @@
           </thead>
           <tbody>
             <tr v-for="u in users.items" :key="u.id">
-              <td v-if="sessionStore.isAdmin" class="select-col">
+              <td class="select-col">
                 <input
                   v-if="u.role !== Role.ADMIN"
                   v-model="selected"
@@ -101,13 +103,19 @@
                     </button>
                     <RoleIcon v-if="u.role !== Role.USER" :role="u.role" />
                     <UserAlias :user="u" @saved="users.load()" />
-                    <span
-                      v-if="sessionStore.isAdmin && u.tag"
-                      class="badge plain"
-                      :title="u.role === Role.MANAGER ? '负责的标签' : '所属标签'"
-                    >
-                      <Icon name="tag" :size="12" />{{ u.tag }}
-                    </span>
+                    <div v-if="u.tags?.length" class="user-tags">
+                      <button
+                        v-for="tagName in u.tags"
+                        :key="tagName"
+                        type="button"
+                        class="badge plain tag-badge"
+                        :class="tagBadgeClass(tagName)"
+                        :title="`标签：${tagName}（点击筛选）`"
+                        @click="toggleTagFilter(tagName)"
+                      >
+                        <Icon name="tag" :size="12" />{{ tagName }}
+                      </button>
+                    </div>
                     <StatusBadge v-if="u.status !== UserStatus.ACTIVE" :map="USER_STATUSES" :value="u.status" />
                   </div>
                   <div class="row cell-sub user-meta">
@@ -136,7 +144,7 @@
               <td class="actions">
                 <button class="link-btn" @click="adjusting = u">调整余额</button>
                 <button
-                  v-if="sessionStore.isAdmin && u.id !== sessionStore.user?.id"
+                  v-if="u.id !== sessionStore.user?.id"
                   class="link-btn more"
                   @click="openMenu($event, u)"
                 >
@@ -154,6 +162,13 @@
 
     <Teleport to="body">
       <div v-if="menu.open" ref="menuPanel" class="dropdown-menu" :style="menu.style" role="menu">
+        <button
+          v-if="menuUser.role !== Role.ADMIN"
+          class="dropdown-item"
+          @click="openUserTagging(menuUser)"
+        >
+          <Icon name="tag" :size="15" />设置标签
+        </button>
         <button
           class="dropdown-item"
           :class="{ danger: menuUser.status === UserStatus.ACTIVE }"
@@ -175,7 +190,7 @@
     />
     <UserBalanceModal v-if="adjusting" :user="adjusting" @close="adjusting = null" @saved="users.load()" />
     <UserPasswordModal v-if="resetting" :user="resetting" @close="resetting = null" />
-    <UserTagModal v-if="tagging" :ids="tagging" @close="tagging = null" @saved="afterTagging" />
+    <UserTagModal v-if="tagging" :users="tagging" @close="tagging = null" @saved="afterTagging" />
   </div>
 </template>
 
@@ -185,6 +200,7 @@ import EmptyState from '@/components/base/EmptyState.vue'
 import Icon from '@/components/base/Icon.vue'
 import Pagination from '@/components/base/Pagination.vue'
 import SearchInput from '@/components/base/SearchInput.vue'
+import SelectMenu from '@/components/base/SelectMenu.vue'
 import SortButton from '@/components/base/SortButton.vue'
 import StatusBadge from '@/components/base/StatusBadge.vue'
 import RoleIcon from '@/components/admin/users/RoleIcon.vue'
@@ -202,23 +218,27 @@ import { sessionStore } from '@/stores'
 import { date, dateTime, money, relative } from '@/utils/format'
 import { toast } from '@/toast'
 
-// Tag managers share this page: the API lists only their users and never names their tag, and only the
-// system administrator gets the selection, the inactive tab and the row menu (gifts: UserBalanceModal).
+// Administrator-only user management view with multi-tag assignment, filtering and batch archiving.
 const q = ref('')
+const tagFilter = ref('')
+const tags = ref([])
 const archived = ref(false)
 const sort = reactive({ key: 'last_used', desc: true })
 const users = usePagedList(accountsApi.adminListUsers, () => ({
   q: q.value,
+  tag: tagFilter.value,
   archived: archived.value ? 1 : '',
   sort: sort.key,
   order: sort.desc ? 'desc' : 'asc',
 }))
-const emptyDesc = computed(() => {
-  if (archived.value) return '在用户列表中勾选用户后点击“移到不活跃”即可移入'
-  if (!sessionStore.isAdmin && !q.value) return '超级管理员把用户分配给你后，他们会显示在这里'
-  return ''
-})
-// Members and tag managers can be selected; the system administrator belongs to no tag group.
+const tagOptions = computed(() => [
+  { value: '', label: '全部标签' },
+  ...tags.value.map((t) => ({ value: t.tag, label: t.tag })),
+])
+const emptyDesc = computed(() =>
+  archived.value ? '在用户列表中勾选用户后点击“移到不活跃”即可移入' : '',
+)
+// Only regular users can be selected; administrators belong to no tag group.
 const selectableIds = computed(() => users.items.filter((u) => u.role !== Role.ADMIN).map((u) => u.id))
 const { selected, allSelected, selectAll } = useRowSelection(selectableIds)
 const saving = ref(false) // archiving the selection
@@ -226,7 +246,7 @@ const saving = ref(false) // archiving the selection
 const detailUser = ref(null)
 const adjusting = ref(null)
 const resetting = ref(null)
-const tagging = ref(null) // the ids of the users being tagged
+const tagging = ref(null) // the selected user objects being tagged
 
 // The table scrolls horizontally, so the row menu is teleported and placed by its button.
 const menuPanel = ref(null)
@@ -284,14 +304,40 @@ function openReset(u) {
   resetting.value = u
 }
 
+function tagBadgeClass(tagName) {
+  return tagFilter.value && tagFilter.value.toLowerCase() === tagName.toLowerCase() ? 'badge-accent' : ''
+}
+
+function toggleTagFilter(tagName) {
+  tagFilter.value = tagFilter.value.toLowerCase() === tagName.toLowerCase() ? '' : tagName
+  users.load(1)
+}
+
+async function loadTags() {
+  try {
+    tags.value = (await accountsApi.adminListTags()).items
+  } catch {
+    tags.value = []
+  }
+}
+
 function openTagging() {
-  tagging.value = [...selected.value]
+  tagging.value = users.items.filter((u) => selected.value.includes(u.id))
+}
+
+function openUserTagging(u) {
+  menu.close()
+  tagging.value = [u]
 }
 
 // Tagged users leave the selection, as after archiving.
-function afterTagging() {
+async function afterTagging() {
   selectAll(false)
-  users.load()
+  await loadTags()
+  if (tagFilter.value && !tags.value.some((t) => t.tag.toLowerCase() === tagFilter.value.toLowerCase())) {
+    tagFilter.value = ''
+  }
+  await users.load(tagFilter.value ? 1 : users.page)
 }
 
 function setArchived(value) {
@@ -320,7 +366,10 @@ function toggleStatus(u) {
   )
 }
 
-onMounted(() => users.load(1))
+onMounted(() => {
+  users.load(1)
+  loadTags()
+})
 </script>
 
 <style scoped>
@@ -347,6 +396,28 @@ onMounted(() => users.load(1))
 .header-actions {
   gap: 12px;
   margin-left: auto;
+}
+.header-actions :deep(.tag-filter) {
+  width: auto;
+  min-width: 120px;
+}
+.user-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 320px;
+}
+.tag-badge {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.tag-badge:hover {
+  filter: brightness(0.96);
+}
+.tag-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .batch-bar {
   gap: 8px;

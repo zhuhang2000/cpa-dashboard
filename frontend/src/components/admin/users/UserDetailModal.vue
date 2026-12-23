@@ -160,7 +160,7 @@ import { billingApi } from '@/api/billing'
 import { usageApi } from '@/api/usage'
 import { usePagedList } from '@/composables/usePagedList'
 import { KEY_STATES, KeyState, UserStatus } from '@/constants'
-import { sessionStore, siteStore } from '@/stores'
+import { siteStore } from '@/stores'
 import { date, dateTime, money, num, relative } from '@/utils/format'
 import { toast } from '@/toast'
 import UserEvent from './UserEvent.vue'
@@ -174,11 +174,10 @@ const TABS = [
 
 const props = defineProps({ user: { type: Object, required: true } })
 const emit = defineEmits(['close', 'deleted'])
-// 普通管理员只能查看余额流水
-const tabs = computed(() => {
-  if (!sessionStore.isAdmin) return TABS.filter((t) => t.key === 'ledger')
-  return [...TABS, ...siteStore.events.map((event) => ({ key: `event:${event.event_id}`, label: event.name, event }))]
-})
+const tabs = computed(() => [
+  ...TABS,
+  ...siteStore.events.map((event) => ({ key: `event:${event.event_id}`, label: event.name, event })),
+])
 const tab = ref(tabs.value[0].key)
 const selectedEvent = computed(() => tabs.value.find((t) => t.key === tab.value)?.event)
 const items = ref([])

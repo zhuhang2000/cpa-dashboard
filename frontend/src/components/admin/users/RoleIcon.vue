@@ -29,14 +29,12 @@
 import { computed, useId } from 'vue'
 import { ROLES, Role } from '@/constants'
 
-// `role` is a staff role; regular users carry no icon.
+// `role` is an administrator role; regular users carry no icon.
 const props = defineProps({ role: { type: String, required: true } })
 
-// Lucide's badge-check (ISC licence), filled with metal instead of outlined: gold for the system
-// administrator, silver for tag managers. The fill shades from `light` to `deep` inside an `edge`.
+// Lucide's badge-check (ISC licence), filled with gold for the system administrator.
 const METALS = {
   [Role.ADMIN]: { light: '#fde68a', mid: '#f5a524', deep: '#b45309', edge: '#a1560a' },
-  [Role.MANAGER]: { light: '#e6e9ee', mid: '#aab2bd', deep: '#5d6673', edge: '#717a87' },
 }
 
 // A list shows many of these icons, so each one needs its own gradient id.

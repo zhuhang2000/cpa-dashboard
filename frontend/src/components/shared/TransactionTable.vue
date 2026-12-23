@@ -23,7 +23,7 @@
               <span class="cell-main">{{ t.username }}</span>
               <CopyButton :text="t.username" />
             </div>
-            <div v-if="t.tag" class="cell-sub">标签：{{ t.tag }}</div>
+            <div v-if="t.tags?.length" class="cell-sub">标签：{{ t.tags.join('、') }}</div>
           </td>
           <td><StatusBadge :map="TX_TYPES" :value="t.type" /></td>
           <td class="right num nowrap" :class="t.amount >= 0 ? 'text-success' : 'text-danger'">

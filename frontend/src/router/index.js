@@ -38,7 +38,7 @@ router.beforeEach(async (to, from) => {
     const firstVisit = firstEventVisit(sessionStore.user.id)
     if (firstVisit && to.path !== '/') return { path: '/', replace: true }
   }
-  if (!canOpen(to.meta)) return { path: sessionStore.isManager ? '/admin/users' : '/' }
+  if (!canOpen(to.meta)) return { path: '/' }
   return true
 })
 

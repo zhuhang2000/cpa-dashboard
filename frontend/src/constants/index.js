@@ -2,8 +2,8 @@
 // The value objects mirror the backend's constants.py: when a value is added there, add it
 // here as well, together with its entry in the matching label map below.
 
-// A MANAGER only sees and credits the regular users that share its tag.
-export const Role = { USER: 'user', ADMIN: 'admin', MANAGER: 'manager' }
+// ADMIN manages the whole site; USER accesses only its own console.
+export const Role = { USER: 'user', ADMIN: 'admin' }
 
 export const UserStatus = { ACTIVE: 'active', BANNED: 'banned' }
 
@@ -33,7 +33,6 @@ export const TxType = {
 // Label and badge tone (badge-<tone>, '' for neutral) of each value, shown by <StatusBadge>.
 export const ROLES = {
   [Role.USER]: { label: '普通用户', tone: '' },
-  [Role.MANAGER]: { label: '管理员', tone: 'info' },
   [Role.ADMIN]: { label: '超级管理员', tone: 'accent' },
 }
 

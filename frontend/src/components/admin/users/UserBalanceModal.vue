@@ -16,7 +16,7 @@
           </button>
         </div>
       </div>
-      <div v-if="form.mode === 'add' && sessionStore.isAdmin" class="field">
+      <div v-if="form.mode === 'add'" class="field">
         <label for="adj-type">类型</label>
         <SelectMenu id="adj-type" v-model="form.type" :options="TYPE_OPTIONS" placeholder="请选择类型" />
       </div>
@@ -48,7 +48,6 @@ import Modal from '@/components/base/Modal.vue'
 import SelectMenu from '@/components/base/SelectMenu.vue'
 import { billingApi } from '@/api/billing'
 import { REDEEM_TYPES, RedeemType } from '@/constants'
-import { sessionStore } from '@/stores'
 import { currency, money } from '@/utils/format'
 import { toast } from '@/toast'
 
@@ -57,8 +56,7 @@ const TYPE_OPTIONS = Object.entries(REDEEM_TYPES).map(([value, entry]) => ({ val
 const props = defineProps({ user: { type: Object, required: true } })
 // `saved` asks the list to reload; `close` follows it, or comes from cancelling.
 const emit = defineEmits(['close', 'saved'])
-// Gifts create balance without payment: a tag manager only recharges, so it has no type to choose.
-const form = reactive({ mode: 'add', type: sessionStore.isAdmin ? '' : RedeemType.RECHARGE, amount: '', note: '' })
+const form = reactive({ mode: 'add', type: '', amount: '', note: '' })
 const saving = ref(false)
 
 const hint = computed(() => {
