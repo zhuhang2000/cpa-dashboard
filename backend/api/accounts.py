@@ -14,7 +14,7 @@ from api.dependencies import (
     require_user,
     set_session_cookie,
 )
-from services import accounts, api_keys, honors
+from services import accounts, api_keys, honors, invites, tags
 from services.billing import money
 
 router = APIRouter(tags=["accounts"])
@@ -107,12 +107,12 @@ def get_me(user=Depends(current_user), conn=Depends(get_connection)):
 
 @router.post("/api/user/invite-code")
 def generate_invite_code(user=Depends(require_user), conn=Depends(get_connection)):
-    return {"invite_code": accounts.generate_invite_code(conn, user["id"])}
+    return {"invite_code": invites.generate_code(conn, user["id"])}
 
 
 @router.get("/api/user/invites")
 def list_invites(request: Request, user=Depends(require_user), conn=Depends(get_connection)):
-    return accounts.list_invites(conn, user["id"], *pagination(request))
+    return invites.list_for_user(conn, user["id"], *pagination(request))
 
 
 @router.put("/api/user/profile")
@@ -160,7 +160,7 @@ def admin_list_users(request: Request, conn=Depends(get_connection)):
     tag = (request.query_params.get("tag") or "").strip()
     total, rows = accounts.search(conn, q, size, offset, archived, sort, desc, tag=tag)
     key_counts = api_keys.live_counts(conn, [row["id"] for row in rows])
-    tags_by_user = accounts.tags_for_users(conn, [row["id"] for row in rows])
+    tags_by_user = tags.for_users(conn, [row["id"] for row in rows])
     items = []
     for row in rows:
         item = user_public(row)
@@ -176,7 +176,7 @@ def admin_list_users(request: Request, conn=Depends(get_connection)):
 
 @router.get("/api/admin/users/{user_id:int}/invites", dependencies=[Depends(require_admin)])
 def admin_list_invites(user_id: int, request: Request, conn=Depends(get_connection)):
-    return accounts.list_admin_invites(conn, user_id, *pagination(request))
+    return invites.list_for_admin(conn, user_id, *pagination(request))
 
 
 @router.post("/api/admin/users/archive")
@@ -190,17 +190,13 @@ def admin_archive_users(
 def admin_tag_users(
     admin=Depends(require_admin), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    updated = accounts.set_tags(
-        conn, data.get("ids"), add=data.get("add"), remove=data.get("remove")
-    )
+    updated = tags.set_tags(conn, data.get("ids"), add=data.get("add"), remove=data.get("remove"))
     return {"updated": updated}
 
 
 @router.get("/api/admin/tags", dependencies=[Depends(require_admin)])
 def admin_list_tags(conn=Depends(get_connection)):
-    return {
-        "items": [{"tag": row["tag"], "users": row["users"]} for row in accounts.list_tags(conn)]
-    }
+    return {"items": [{"tag": row["tag"], "users": row["users"]} for row in tags.list_all(conn)]}
 
 
 @router.put("/api/admin/users/{user_id:int}/status")

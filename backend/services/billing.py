@@ -10,11 +10,12 @@ from core.constants import DAY_MS, INVITE_REBATE_PERCENT, RedeemStatus, RedeemTy
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
 from core.security import new_redeem_code
+from services import tags
 
 MICRO = 1000000
 
 
-# ---- Shared ----
+# ---- Money primitives ----
 
 
 def to_micro(amount):
@@ -45,6 +46,9 @@ def parse_money(value, field="金额", minimum=None, maximum=None):
     if maximum is not None and micro > to_micro(maximum):
         raise ApiError(400, "%s不能大于 %s" % (field, maximum))
     return micro
+
+
+# ---- Balances & ledger ----
 
 
 def apply_credit(conn, user_id, amount_micro, tx_type, ref=None, note=None, operator_id=None):
@@ -79,6 +83,136 @@ def apply_credit(conn, user_id, amount_micro, tx_type, ref=None, note=None, oper
     return balance
 
 
+def charge_usage(conn, user_id, cost_micro):
+    """Deduct a usage charge inside the transaction that records the event."""
+    if cost_micro:
+        conn.execute(
+            "UPDATE users SET balance_micro = balance_micro - ?, "
+            "total_spent_micro = total_spent_micro + ? WHERE id = ?",
+            (cost_micro, cost_micro, user_id),
+        )
+
+
+def adjust_balance(conn, user_id, operator_id, data):
+    """Credit or debit a user by hand."""
+    amount = parse_money(data.get("amount"), "调整金额", minimum=-1000000, maximum=1000000)
+    tx_type, default_note = TxType.ADMIN, "管理员扣款"
+    if amount > 0:
+        credit_type = data.get("type")
+        if credit_type not in RedeemType.ALL:
+            raise ApiError(400, "请选择充值或赠送")
+        if credit_type == RedeemType.GIFT:
+            tx_type, default_note = TxType.BONUS, "管理员赠送"
+        else:
+            default_note = "管理员充值"
+    note = str(data.get("note") or "").strip()[:100] or default_note
+    with transaction(conn):
+        if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+            raise ApiError(404, "用户不存在")
+        balance = apply_credit(conn, user_id, amount, tx_type, note=note, operator_id=operator_id)
+    return {"balance": money(balance)}
+
+
+def list_transactions(conn, user_id, page, size, offset, admin=False):
+    """A user's ledger; administrators also see full redeem codes and who adjusted it."""
+    total = conn.execute(
+        "SELECT COUNT(*) FROM transactions WHERE user_id = ?", (user_id,)
+    ).fetchone()[0]
+    rows = conn.execute(
+        "SELECT t.*, o.username AS operator FROM transactions t "
+        "LEFT JOIN users o ON o.id = t.operator_id "
+        "WHERE t.user_id = ? ORDER BY t.id DESC LIMIT ? OFFSET ?",
+        (user_id, size, offset),
+    ).fetchall()
+    items = [_ledger_item(row, admin) for row in rows]
+    return {"items": items, "total": total, "page": page, "page_size": size}
+
+
+def list_all_transactions(conn, page, size, offset, filters):
+    """Every user's ledger, newest first, with the totals of all the filtered entries.
+
+    filters may hold q (part of the user's name or email), type, tag, operator (a user id) and
+    start/end (epoch ms, end exclusive). tag keeps the users carrying it now, so an entry
+    follows its user rather than the tag the user had when it was written.
+    operators lists everyone who has adjusted a balance, as the operator filter's choices.
+    """
+    where, args = ["1 = 1"], []
+    if "q" in filters:
+        where.append("(u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')")
+        args += [like_pattern(filters["q"])] * 2
+    for field, expression in (
+        ("type", "t.type = ?"),
+        ("tag", "EXISTS (SELECT 1 FROM user_tags ut WHERE ut.user_id = t.user_id AND ut.tag = ?)"),
+        ("operator", "t.operator_id = ?"),
+        ("start", "t.created_at >= ?"),
+        ("end", "t.created_at < ?"),
+    ):
+        if field in filters:
+            where.append(expression)
+            args.append(filters[field])
+    clause = " AND ".join(where)
+    totals = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(t.amount_micro), 0) AS net, "
+        "COALESCE(SUM(CASE WHEN t.amount_micro > 0 THEN t.amount_micro END), 0) AS credit, "
+        "COALESCE(SUM(CASE WHEN t.amount_micro < 0 THEN t.amount_micro END), 0) AS debit "
+        "FROM transactions t JOIN users u ON u.id = t.user_id WHERE " + clause,
+        args,
+    ).fetchone()
+    rows = conn.execute(
+        "SELECT t.*, u.username, o.username AS operator FROM transactions t "
+        "JOIN users u ON u.id = t.user_id LEFT JOIN users o ON o.id = t.operator_id "
+        "WHERE " + clause + " ORDER BY t.id DESC LIMIT ? OFFSET ?",
+        args + [size, offset],
+    ).fetchall()
+    tags_by_user = tags.for_users(conn, [row["user_id"] for row in rows])
+    items = []
+    for row in rows:
+        item = _ledger_item(row, admin=True)
+        item.update(
+            user_id=row["user_id"],
+            username=row["username"],
+            tags=tags_by_user.get(row["user_id"], []),
+        )
+        items.append(item)
+    operators = [
+        {"id": row["id"], "username": row["username"], "role": row["role"]}
+        for row in conn.execute(
+            "SELECT DISTINCT o.id, o.username, o.role FROM transactions t "
+            "JOIN users o ON o.id = t.operator_id ORDER BY o.username"
+        )
+    ]
+    return {
+        "items": items,
+        "total": totals["n"],
+        "sum_amount": money(totals["net"]),
+        "sum_credit": money(totals["credit"]),
+        "sum_debit": money(totals["debit"]),
+        "operators": operators,
+        "page": page,
+        "page_size": size,
+    }
+
+
+def recharge_totals(conn, since):
+    placeholders = ", ".join("?" for _ in TxType.RECHARGE)
+    row = conn.execute(
+        "SELECT COALESCE(SUM(amount_micro), 0) FROM transactions WHERE type IN (%s) "
+        "AND amount_micro > 0 AND created_at >= ?" % placeholders,
+        (*TxType.RECHARGE, since),
+    ).fetchone()
+    return row[0]
+
+
+def recharge_daily(conn, start, tz_offset_minutes):
+    placeholders = ", ".join("?" for _ in TxType.RECHARGE)
+    return conn.execute(
+        "SELECT strftime('%%Y-%%m-%%d', created_at / 1000 + ?, 'unixepoch') AS d, "
+        "SUM(amount_micro) AS recharge FROM transactions WHERE type IN (%s) AND amount_micro > 0 "
+        "AND created_at >= ? GROUP BY d" % placeholders,
+        (tz_offset_minutes * 60, *TxType.RECHARGE, start),
+    ).fetchall()
+
+
 def _ledger_item(row, admin):
     """A ledger row; administrators also see full redeem codes and who adjusted the balance."""
     ref = row["ref"] or ""
@@ -98,29 +232,7 @@ def _ledger_item(row, admin):
     return item
 
 
-def list_transactions(conn, user_id, page, size, offset, admin=False):
-    """A user's ledger; administrators also see full redeem codes and who adjusted it."""
-    total = conn.execute(
-        "SELECT COUNT(*) FROM transactions WHERE user_id = ?", (user_id,)
-    ).fetchone()[0]
-    rows = conn.execute(
-        "SELECT t.*, o.username AS operator FROM transactions t "
-        "LEFT JOIN users o ON o.id = t.operator_id "
-        "WHERE t.user_id = ? ORDER BY t.id DESC LIMIT ? OFFSET ?",
-        (user_id, size, offset),
-    ).fetchall()
-    items = [_ledger_item(row, admin) for row in rows]
-    return {"items": items, "total": total, "page": page, "page_size": size}
-
-
-# ---- User operations ----
-
-
-def _normalize_code(raw):
-    compact = "".join(ch for ch in str(raw or "").upper() if ch.isalnum())
-    if len(compact) == 16:
-        return "-".join(compact[i : i + 4] for i in range(0, 16, 4))
-    return str(raw or "").strip().upper()
+# ---- Redeem codes ----
 
 
 def redeem(conn, user_id, raw_code, limiter, ip):
@@ -163,120 +275,28 @@ def redeem(conn, user_id, raw_code, limiter, ip):
     return {"amount": money(row["amount_micro"]), "balance": money(balance)}
 
 
-# ---- Administrator operations ----
-
-
-def recharge_totals(conn, since):
-    placeholders = ", ".join("?" for _ in TxType.RECHARGE)
-    row = conn.execute(
-        "SELECT COALESCE(SUM(amount_micro), 0) FROM transactions WHERE type IN (%s) "
-        "AND amount_micro > 0 AND created_at >= ?" % placeholders,
-        (*TxType.RECHARGE, since),
-    ).fetchone()
-    return row[0]
-
-
-def recharge_daily(conn, start, tz_offset_minutes):
-    placeholders = ", ".join("?" for _ in TxType.RECHARGE)
-    return conn.execute(
-        "SELECT strftime('%%Y-%%m-%%d', created_at / 1000 + ?, 'unixepoch') AS d, "
-        "SUM(amount_micro) AS recharge FROM transactions WHERE type IN (%s) AND amount_micro > 0 "
-        "AND created_at >= ? GROUP BY d" % placeholders,
-        (tz_offset_minutes * 60, *TxType.RECHARGE, start),
-    ).fetchall()
-
-
-def adjust_balance(conn, user_id, operator_id, data):
-    """Credit or debit a user by hand."""
-    amount = parse_money(data.get("amount"), "调整金额", minimum=-1000000, maximum=1000000)
-    tx_type, default_note = TxType.ADMIN, "管理员扣款"
-    if amount > 0:
-        credit_type = data.get("type")
-        if credit_type not in RedeemType.ALL:
-            raise ApiError(400, "请选择充值或赠送")
-        if credit_type == RedeemType.GIFT:
-            tx_type, default_note = TxType.BONUS, "管理员赠送"
-        else:
-            default_note = "管理员充值"
-    note = str(data.get("note") or "").strip()[:100] or default_note
+def create_codes(conn, operator_id, data):
+    """Generate unique recharge or gift codes in one transaction for the API and CLI."""
+    amount = to_micro(data["amount"])
+    count = data.get("count", 1)
+    batch = data.get("batch")
+    days = data.get("expires_days")
+    expires_at = now_ms() + days * DAY_MS if days else None
+    code_type = data["type"]
+    codes = []
+    # A clashing code is drawn again; any other failed insert raises and rolls the batch back.
     with transaction(conn):
-        if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
-            raise ApiError(404, "用户不存在")
-        balance = apply_credit(conn, user_id, amount, tx_type, note=note, operator_id=operator_id)
-    return {"balance": money(balance)}
-
-
-def list_all_transactions(conn, page, size, offset, filters):
-    """Every user's ledger, newest first, with the totals of all the filtered entries.
-
-    filters may hold q (part of the user's name or email), type, tag, operator (a user id) and
-    start/end (epoch ms, end exclusive). tag keeps the users carrying it now, so an entry
-    follows its user rather than the tag the user had when it was written.
-    operators lists everyone who has adjusted a balance, as the operator filter's choices.
-    """
-    where, args = ["1 = 1"], []
-    if "q" in filters:
-        where.append("(u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')")
-        args += [like_pattern(filters["q"])] * 2
-    for field, expression in (
-        ("type", "t.type = ?"),
-        ("tag", "EXISTS (SELECT 1 FROM user_tags ut WHERE ut.user_id = t.user_id AND ut.tag = ?)"),
-        ("operator", "t.operator_id = ?"),
-        ("start", "t.created_at >= ?"),
-        ("end", "t.created_at < ?"),
-    ):
-        if field in filters:
-            where.append(expression)
-            args.append(filters[field])
-    clause = " AND ".join(where)
-    totals = conn.execute(
-        "SELECT COUNT(*) AS n, COALESCE(SUM(t.amount_micro), 0) AS net, "
-        "COALESCE(SUM(CASE WHEN t.amount_micro > 0 THEN t.amount_micro END), 0) AS credit, "
-        "COALESCE(SUM(CASE WHEN t.amount_micro < 0 THEN t.amount_micro END), 0) AS debit "
-        "FROM transactions t JOIN users u ON u.id = t.user_id WHERE " + clause,
-        args,
-    ).fetchone()
-    rows = conn.execute(
-        "SELECT t.*, u.username, o.username AS operator FROM transactions t "
-        "JOIN users u ON u.id = t.user_id LEFT JOIN users o ON o.id = t.operator_id "
-        "WHERE " + clause + " ORDER BY t.id DESC LIMIT ? OFFSET ?",
-        args + [size, offset],
-    ).fetchall()
-    user_ids = list({row["user_id"] for row in rows})
-    tags_by_user = {}
-    if user_ids:
-        placeholders = ", ".join("?" * len(user_ids))
-        for tag_row in conn.execute(
-            f"SELECT user_id, tag FROM user_tags WHERE user_id IN ({placeholders}) ORDER BY tag",
-            user_ids,
-        ):
-            tags_by_user.setdefault(tag_row["user_id"], []).append(tag_row["tag"])
-    items = []
-    for row in rows:
-        item = _ledger_item(row, admin=True)
-        item.update(
-            user_id=row["user_id"],
-            username=row["username"],
-            tags=tags_by_user.get(row["user_id"], []),
-        )
-        items.append(item)
-    operators = [
-        {"id": row["id"], "username": row["username"], "role": row["role"]}
-        for row in conn.execute(
-            "SELECT DISTINCT o.id, o.username, o.role FROM transactions t "
-            "JOIN users o ON o.id = t.operator_id ORDER BY o.username"
-        )
-    ]
-    return {
-        "items": items,
-        "total": totals["n"],
-        "sum_amount": money(totals["net"]),
-        "sum_credit": money(totals["credit"]),
-        "sum_debit": money(totals["debit"]),
-        "operators": operators,
-        "page": page,
-        "page_size": size,
-    }
+        while len(codes) < count:
+            code = new_redeem_code()
+            if conn.execute("SELECT 1 FROM redeem_codes WHERE code = ?", (code,)).fetchone():
+                continue
+            conn.execute(
+                "INSERT INTO redeem_codes (code, amount_micro, batch, created_by, created_at, "
+                "expires_at, type) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (code, amount, batch, operator_id, now_ms(), expires_at, code_type),
+            )
+            codes.append(code)
+    return {"codes": codes, "amount": money(amount), "batch": batch or "", "type": code_type}
 
 
 def list_codes(conn, page, size, offset, status=None, batch="", query=""):
@@ -328,30 +348,6 @@ def list_codes(conn, page, size, offset, status=None, batch="", query=""):
     }
 
 
-def create_codes(conn, operator_id, data):
-    """Generate unique recharge or gift codes in one transaction for the API and CLI."""
-    amount = to_micro(data["amount"])
-    count = data.get("count", 1)
-    batch = data.get("batch")
-    days = data.get("expires_days")
-    expires_at = now_ms() + days * DAY_MS if days else None
-    code_type = data["type"]
-    codes = []
-    # A clashing code is drawn again; any other failed insert raises and rolls the batch back.
-    with transaction(conn):
-        while len(codes) < count:
-            code = new_redeem_code()
-            if conn.execute("SELECT 1 FROM redeem_codes WHERE code = ?", (code,)).fetchone():
-                continue
-            conn.execute(
-                "INSERT INTO redeem_codes (code, amount_micro, batch, created_by, created_at, "
-                "expires_at, type) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (code, amount, batch, operator_id, now_ms(), expires_at, code_type),
-            )
-            codes.append(code)
-    return {"codes": codes, "amount": money(amount), "batch": batch or "", "type": code_type}
-
-
 def delete_code(conn, code):
     changed = conn.execute(
         "DELETE FROM redeem_codes WHERE code = ? AND status IN (?, ?)",
@@ -362,14 +358,8 @@ def delete_code(conn, code):
     return {"ok": True}
 
 
-# ---- Sync worker and CLI ----
-
-
-def charge_usage(conn, user_id, cost_micro):
-    """Deduct a usage charge inside the transaction that records the event."""
-    if cost_micro:
-        conn.execute(
-            "UPDATE users SET balance_micro = balance_micro - ?, "
-            "total_spent_micro = total_spent_micro + ? WHERE id = ?",
-            (cost_micro, cost_micro, user_id),
-        )
+def _normalize_code(raw):
+    compact = "".join(ch for ch in str(raw or "").upper() if ch.isalnum())
+    if len(compact) == 16:
+        return "-".join(compact[i : i + 4] for i in range(0, 16, 4))
+    return str(raw or "").strip().upper()
