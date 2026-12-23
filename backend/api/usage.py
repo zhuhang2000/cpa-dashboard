@@ -17,8 +17,8 @@ from api.dependencies import (
     require_user,
 )
 from core.constants import DAY_MS
+from core.money import MICRO, money
 from services import accounts, usage
-from services.billing import MICRO, money
 
 router = APIRouter(tags=["usage"])
 
@@ -75,6 +75,10 @@ def _time_label(ts, tz_offset_minutes, date_only=False):
     return local.strftime("%Y-%m-%d" if date_only else "%Y-%m-%d %H:%M:%S")
 
 
+def _usage_totals(totals):
+    return {**totals, "cost": money(totals["cost"])}
+
+
 def _daily_series(tz_offset_minutes, start, days, rows, fields):
     by_day = {row["d"]: row for row in rows}
     series = []
@@ -102,13 +106,11 @@ def usage_summary(
     days = int_arg(request, "days", 30, 1, 90)
     tz_offset = runtime.cfg["tz_offset_minutes"]
     report = usage.summary(conn, user["id"], days, tz_offset)
-    for field in ("today", "month", "range"):
-        report[field]["cost"] = money(report[field]["cost"])
     return {
         "balance": money(user["balance_micro"]),
-        "today": report["today"],
-        "month": report["month"],
-        "range": report["range"],
+        "today": _usage_totals(report["today"]),
+        "month": _usage_totals(report["month"]),
+        "range": _usage_totals(report["range"]),
         "total": {"requests": report["total_requests"], "cost": money(user["total_spent_micro"])},
         "days": days,
         "daily": _daily_series(
@@ -217,14 +219,12 @@ def admin_overview(conn=Depends(get_connection), runtime=Depends(get_runtime)):
     )
     for item, extra in zip(daily, recharges):
         item["recharge"] = extra["recharge"]
-    for item in report["usage"].values():
-        item["cost"] = money(item["cost"])
     return {
         "users": {"total": report["users"]["total"], "today": report["users"]["today"]},
         "keys_active": report["keys_active"],
         "balance_total": money(report["users"]["balance_total_micro"]),
         "recharge": {name: money(value) for name, value in report["recharge"].items()},
-        "usage": report["usage"],
+        "usage": {name: _usage_totals(item) for name, item in report["usage"].items()},
         "daily": daily,
         "top_users": [
             {

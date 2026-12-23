@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import current_user, get_connection, get_runtime, json_body, require_admin
 from core.db import now_ms
-from services import pricing, promotions
+from services import pricing
+from services.events import discounts
 
 router = APIRouter(tags=["pricing"])
 
@@ -19,7 +20,7 @@ def list_prices(
     user_discount = None
     if user is not None:
         now = now_ms()
-        discount = promotions.load_model_discounts(
+        discount = discounts.load_model_discounts(
             conn, runtime.cfg["tz_offset_minutes"], now, now, user_id=user["id"]
         )
         user_discount = discount(user["id"], now)
@@ -42,7 +43,8 @@ def admin_list_prices(
 def admin_upsert_price(
     admin=Depends(require_admin), body=Depends(json_body), conn=Depends(get_connection)
 ):
-    return pricing.upsert_price(conn, body)
+    pricing.upsert_price(conn, body)
+    return {"ok": True}
 
 
 @router.post("/api/admin/prices/discount")
@@ -56,4 +58,5 @@ def admin_set_discounts(
 def admin_set_visibility(
     admin=Depends(require_admin), body=Depends(json_body), conn=Depends(get_connection)
 ):
-    return pricing.set_visibility(conn, body)
+    pricing.set_visibility(conn, body)
+    return {"ok": True}

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from core.constants import DAY_MS, TxType
 from core.db import now_ms, transaction
 from core.errors import ApiError
+from core.money import money, to_micro
 from core.security import new_invite_code
 from services import billing, honors
 from services.events.definitions import (
@@ -27,7 +28,7 @@ def schedule(tz_offset_minutes):
                     "prefix": gift.reward.prefix,
                     "valid_on": day,
                     "expires_on": summary["ends_on"],
-                    "bonus": billing.money(billing.to_micro(gift.reward.bonus)),
+                    "bonus": money(to_micro(gift.reward.bonus)),
                 }
         events.append(summary)
     return {**clock, "events": events}
@@ -56,14 +57,14 @@ def claim(conn, user_id, event, data, tz_offset_minutes):
             raise ApiError(409, "只能领取当天的礼物")
 
         reward = event.gifts[index].reward
-        amount = billing.to_micro(reward.amount) if isinstance(reward, Credit) else 0
+        amount = to_micro(reward.amount) if isinstance(reward, Credit) else 0
         conn.execute(
             "INSERT INTO event_claims (user_id, event_id, gift_id, amount_micro, claimed_at) "
             "VALUES (?, ?, ?, ?, ?)",
             (user_id, event.id, gift_id, amount, now),
         )
         if isinstance(reward, SpecialInvite):
-            bonus = billing.to_micro(reward.bonus)
+            bonus = to_micro(reward.bonus)
             while True:
                 code = f"{reward.prefix}-{new_invite_code(6)}"
                 inserted = conn.execute(
@@ -87,7 +88,7 @@ def claim(conn, user_id, event, data, tz_offset_minutes):
                 ref=f"{event.id}/{gift_id}",
                 note=f"{event.ledger_note} {gift_id}",
             )
-            result["balance"] = billing.money(balance)
+            result["balance"] = money(balance)
         return result
 
 
@@ -124,7 +125,7 @@ def _calendar(conn, user_id, event, clock):
                 "wish": gift.wish,
                 "reward": _reward_info(gift.reward, row),
                 "status": "claimed" if row else status,
-                "amount": billing.money(row["amount_micro"]) if row else None,
+                "amount": money(row["amount_micro"]) if row else None,
                 "claimed_at": row["claimed_at"] if row else None,
             }
         )
@@ -135,7 +136,7 @@ def _calendar(conn, user_id, event, clock):
         "completion_honor": event.completion_honor,
         "completed": claimed == len(days),
         "claimed_days": claimed,
-        "total_amount": billing.money(total),
+        "total_amount": money(total),
     }
 
 
@@ -167,7 +168,7 @@ def _reward_info(reward, claim):
             return {"type": "special_invite"}
         return {
             "type": "special_invite",
-            "bonus": billing.money(claim["bonus_micro"]),
+            "bonus": money(claim["bonus_micro"]),
             "max_uses": claim["max_uses"],
             "code": claim["code"],
             "used_count": claim["used_count"],

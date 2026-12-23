@@ -14,8 +14,8 @@ from api.dependencies import (
     require_user,
     set_session_cookie,
 )
+from core.money import money
 from services import accounts, api_keys, honors, invites, tags
-from services.billing import money
 
 router = APIRouter(tags=["accounts"])
 

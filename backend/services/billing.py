@@ -4,49 +4,12 @@ Balances use integer micro-units. Each operation that changes a balance owns its
 transaction; apply_credit is the shared primitive for an existing transaction.
 """
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-
 from core.constants import DAY_MS, INVITE_REBATE_PERCENT, RedeemStatus, RedeemType, TxType
 from core.db import like_pattern, now_ms, transaction
 from core.errors import ApiError
+from core.money import money, parse_money, to_micro
 from core.security import new_redeem_code
 from services import tags
-
-MICRO = 1000000
-
-
-# ---- Money primitives ----
-
-
-def to_micro(amount):
-    try:
-        value = Decimal(str(amount))
-    except (InvalidOperation, ValueError):
-        raise ValueError("invalid amount")
-    if not value.is_finite():
-        raise ValueError("invalid amount")
-    return int((value * MICRO).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-
-
-def money(micro):
-    return round((micro or 0) / MICRO, 6)
-
-
-def parse_money(value, field="金额", minimum=None, maximum=None):
-    if value is None or value == "":
-        raise ApiError(400, "请填写%s" % field)
-    try:
-        micro = to_micro(value)
-    except ValueError:
-        raise ApiError(400, "%s格式不正确" % field)
-    if micro == 0:
-        raise ApiError(400, "%s不能为 0" % field)
-    if minimum is not None and micro < to_micro(minimum):
-        raise ApiError(400, "%s不能小于 %s" % (field, minimum))
-    if maximum is not None and micro > to_micro(maximum):
-        raise ApiError(400, "%s不能大于 %s" % (field, maximum))
-    return micro
-
 
 # ---- Balances & ledger ----
 
@@ -355,7 +318,6 @@ def delete_code(conn, code):
     ).rowcount
     if not changed:
         raise ApiError(400, "兑换码不存在或已使用，无法删除")
-    return {"ok": True}
 
 
 def _normalize_code(raw):

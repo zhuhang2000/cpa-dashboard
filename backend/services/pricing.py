@@ -4,8 +4,8 @@ import re
 
 from core.constants import DAY_MS
 from core.db import get_setting, now_ms, set_setting, transaction
+from core.money import MICRO
 
-MICRO = 1000000
 PER_MILLION = 1000000.0
 CACHE_READ_RATIO = 0.1
 CACHE_WRITE_RATIO = 1.25
@@ -214,7 +214,6 @@ def upsert_price(conn, data):
                 "updated_at = excluded.updated_at",
                 (model, discount, note, now),
             )
-    return {"ok": True}
 
 
 def set_discounts(conn, data):
@@ -256,7 +255,6 @@ def set_visibility(conn, data):
         else:
             hidden.discard(model)
         set_setting(conn, "hidden_models", sorted(hidden))
-    return {"ok": True}
 
 
 def _load_catalog(conn, cpamp_prices):

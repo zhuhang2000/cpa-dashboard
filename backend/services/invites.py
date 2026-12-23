@@ -3,6 +3,7 @@
 from core.constants import INVITE_BONUS, TxType, UserStatus
 from core.db import transaction
 from core.errors import ApiError
+from core.money import money, to_micro
 from core.security import new_invite_code
 from services import billing
 from services.events.checkin import local_clock
@@ -41,7 +42,7 @@ def list_for_user(conn, user_id, page, size, offset):
     return {
         "items": [dict(row) for row in rows],
         "total": totals["invited"],
-        "total_rebate": billing.money(totals["rebate"]),
+        "total_rebate": money(totals["rebate"]),
         "page": page,
         "page_size": size,
     }
@@ -64,7 +65,7 @@ def list_for_admin(conn, user_id, page, size, offset):
             {
                 "username": row["username"],
                 "created_at": row["created_at"],
-                "total_recharge": billing.money(row["total_recharge_micro"]),
+                "total_recharge": money(row["total_recharge_micro"]),
             }
             for row in rows
         ],
@@ -116,7 +117,7 @@ def resolve(conn, code, now, tz_offset_minutes):
 
 def credit(conn, inviter_id, user_id, special):
     """Credit both sides of an invitation inside the registration transaction."""
-    amount = billing.to_micro(INVITE_BONUS)
+    amount = to_micro(INVITE_BONUS)
     billing.apply_credit(conn, inviter_id, amount, TxType.INVITE, note="邀请好友注册")
     billing.apply_credit(conn, user_id, amount, TxType.INVITE, note="使用邀请码注册")
     if special and special["bonus_micro"]:

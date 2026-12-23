@@ -295,8 +295,9 @@ def cmd_seed_demo(args):
     sys.path.insert(0, BACKEND)
     from core.constants import DAY_MS
     from core.db import init_db, transaction
+    from core.money import to_micro
     from core.security import hash_password, new_api_key, sha256_hex
-    from services.billing import apply_credit, to_micro
+    from services.billing import apply_credit
 
     portal_db = os.path.join(DATA, "portal.sqlite")
     init_db(portal_db)

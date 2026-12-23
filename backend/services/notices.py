@@ -7,7 +7,7 @@ from core.errors import ApiError
 # ---- Queries & read tracking ----
 
 
-def list_notices(conn, user_id):
+def list_for_user(conn, user_id):
     rows = conn.execute(
         "SELECT n.*, r.user_id IS NOT NULL AS is_read FROM notices n "
         "LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.notice_version = n.version "
@@ -21,8 +21,8 @@ def latest_at(conn):
     return conn.execute("SELECT MAX(updated_at) FROM notices").fetchone()[0]
 
 
-def record_notice_read(conn, notice_id, user, version):
-    """Check the displayed version, record its first open and count in one transaction."""
+def record_read(conn, notice_id, user, version):
+    """Check the displayed version, record its first open and return admin read count."""
     if type(version) is not int or version < 1:
         raise ApiError(400, "公告版本无效")
     with transaction(conn):
@@ -32,16 +32,15 @@ def record_notice_read(conn, notice_id, user, version):
             "VALUES (?, ?, ?, ?) ON CONFLICT(notice_id, notice_version, user_id) DO NOTHING",
             (notice_id, version, user["id"], now_ms()),
         )
-        result = {"ok": True}
         if user["role"] == Role.ADMIN:
-            result["read_count"] = conn.execute(
+            return conn.execute(
                 "SELECT COUNT(*) FROM notice_reads WHERE notice_id = ? AND notice_version = ?",
                 (notice_id, version),
             ).fetchone()[0]
-        return result
+        return None
 
 
-def list_notice_readers(conn, notice_id, version):
+def list_readers(conn, notice_id, version):
     _require_version(conn, notice_id, version)
     rows = conn.execute(
         "SELECT u.username, r.first_read_at FROM notice_reads r "
@@ -55,7 +54,7 @@ def list_notice_readers(conn, notice_id, version):
 # ---- Notice management ----
 
 
-def create_notice(conn, operator_id, data):
+def create(conn, operator_id, data):
     with transaction(conn):
         now = now_ms()
         notice_id = conn.execute(
@@ -65,7 +64,7 @@ def create_notice(conn, operator_id, data):
         return _get(conn, notice_id)
 
 
-def update_notice(conn, notice_id, data):
+def update(conn, notice_id, data):
     with transaction(conn):
         conn.execute(
             "UPDATE notices SET content = ?, updated_at = ?, version = version + 1 WHERE id = ?",
@@ -74,9 +73,8 @@ def update_notice(conn, notice_id, data):
         return _get(conn, notice_id)
 
 
-def delete_notice(conn, notice_id):
+def delete(conn, notice_id):
     conn.execute("DELETE FROM notices WHERE id = ?", (notice_id,))
-    return {"ok": True}
 
 
 def _get(conn, notice_id):

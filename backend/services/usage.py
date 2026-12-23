@@ -10,7 +10,8 @@ import datetime
 
 from core.constants import DAY_MS
 from core.db import get_setting, now_ms, set_setting, transaction
-from services import accounts, api_keys, billing, pricing, promotions
+from services import accounts, api_keys, billing, pricing
+from services.events import discounts
 
 KEY_CLOCK_SKEW_MS = 5 * 60 * 1000
 
@@ -192,7 +193,7 @@ def apply_batch(
     last_event_at = last_event_at or 0
     timestamps = [int(row["timestamp_ms"] or 0) for row in rows]
     with transaction(conn):
-        discount = promotions.load_model_discounts(
+        discount = discounts.load_model_discounts(
             conn, tz_offset_minutes, min(timestamps), max(timestamps)
         )
         for row, ts in zip(rows, timestamps):

@@ -100,4 +100,5 @@ def admin_create_codes(
 
 @router.delete("/api/admin/codes/{code}")
 def admin_delete_code(code: str, admin=Depends(require_admin), conn=Depends(get_connection)):
-    return billing.delete_code(conn, code)
+    billing.delete_code(conn, code)
+    return {"ok": True}
