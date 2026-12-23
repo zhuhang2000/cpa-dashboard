@@ -4,28 +4,7 @@ from core.constants import Role
 from core.db import now_ms, transaction
 from core.errors import ApiError
 
-# ---- Shared ----
-
-
-def _public(row):
-    return {
-        "id": row["id"],
-        "content": row["content"],
-        "version": row["version"],
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
-    }
-
-
-def _require_version(conn, notice_id, version):
-    row = conn.execute("SELECT version FROM notices WHERE id = ?", (notice_id,)).fetchone()
-    if row is None:
-        raise ApiError(404, "公告不存在")
-    if version != row["version"]:
-        raise ApiError(409, "公告已更新，请返回列表重新打开")
-
-
-# ---- User operations ----
+# ---- Queries & read tracking ----
 
 
 def list_notices(conn, user_id):
@@ -62,9 +41,6 @@ def record_notice_read(conn, notice_id, user, version):
         return result
 
 
-# ---- Administrator operations ----
-
-
 def list_notice_readers(conn, notice_id, version):
     _require_version(conn, notice_id, version)
     rows = conn.execute(
@@ -76,11 +52,7 @@ def list_notice_readers(conn, notice_id, version):
     return {"items": [dict(row) for row in rows]}
 
 
-def _get(conn, notice_id):
-    row = conn.execute("SELECT * FROM notices WHERE id = ?", (notice_id,)).fetchone()
-    if row is None:
-        raise ApiError(404, "公告不存在")
-    return {"notice": _public(row)}
+# ---- Notice management ----
 
 
 def create_notice(conn, operator_id, data):
@@ -105,3 +77,28 @@ def update_notice(conn, notice_id, data):
 def delete_notice(conn, notice_id):
     conn.execute("DELETE FROM notices WHERE id = ?", (notice_id,))
     return {"ok": True}
+
+
+def _get(conn, notice_id):
+    row = conn.execute("SELECT * FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
+        raise ApiError(404, "公告不存在")
+    return {"notice": _public(row)}
+
+
+def _require_version(conn, notice_id, version):
+    row = conn.execute("SELECT version FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
+        raise ApiError(404, "公告不存在")
+    if version != row["version"]:
+        raise ApiError(409, "公告已更新，请返回列表重新打开")
+
+
+def _public(row):
+    return {
+        "id": row["id"],
+        "content": row["content"],
+        "version": row["version"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }

@@ -10,11 +10,7 @@ NAME_MAX = 32
 DEFAULT_NAME = "默认密钥"
 
 
-# ---- Shared ----
-
-
-def min_balance_micro(cfg):
-    return to_micro(cfg["min_balance_to_call"])
+# ---- Key queries & availability ----
 
 
 def state(key_row, user_row, min_balance, now):
@@ -30,11 +26,8 @@ def state(key_row, user_row, min_balance, now):
     return KeyStatus.ACTIVE
 
 
-def list_for_user(conn, user_id):
-    return conn.execute(
-        "SELECT * FROM api_keys WHERE user_id = ? AND status != ? ORDER BY id DESC",
-        (user_id, KeyStatus.DELETED),
-    ).fetchall()
+def min_balance_micro(cfg):
+    return to_micro(cfg["min_balance_to_call"])
 
 
 def get_owned(conn, user_id, key_id):
@@ -47,17 +40,11 @@ def get_owned(conn, user_id, key_id):
     return row
 
 
-def soft_delete(conn, user_id, key_id):
-    changed = conn.execute(
-        "UPDATE api_keys SET status = ?, deleted_at = ? "
-        "WHERE id = ? AND user_id = ? AND status != ?",
-        (KeyStatus.DELETED, now_ms(), key_id, user_id, KeyStatus.DELETED),
-    ).rowcount
-    if not changed:
-        raise ApiError(404, "密钥不存在")
-
-
-# ---- User operations ----
+def list_for_user(conn, user_id):
+    return conn.execute(
+        "SELECT * FROM api_keys WHERE user_id = ? AND status != ? ORDER BY id DESC",
+        (user_id, KeyStatus.DELETED),
+    ).fetchall()
 
 
 def count_live(conn, user_id):
@@ -67,33 +54,24 @@ def count_live(conn, user_id):
     ).fetchone()[0]
 
 
-def _get(conn, key_id):
-    return conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
+def live_counts(conn, user_ids):
+    if not user_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT user_id, COUNT(*) FROM api_keys WHERE status != ? AND user_id IN (%s) "
+        "GROUP BY user_id" % ", ".join("?" * len(user_ids)),
+        [KeyStatus.DELETED] + list(user_ids),
+    )
+    return {row[0]: row[1] for row in rows}
 
 
-def parse_name(value, default=None):
-    name = str(value or "").strip() or default
-    if not name or len(name) > NAME_MAX:
-        raise ApiError(400, "名称需为 1-%d 个字符" % NAME_MAX)
-    return name
+def active_count(conn):
+    return conn.execute(
+        "SELECT COUNT(*) FROM api_keys WHERE status = ?", (KeyStatus.ACTIVE,)
+    ).fetchone()[0]
 
 
-def parse_quota(value):
-    if value in (None, "", 0, "0"):
-        return None
-    return parse_money(value, "额度上限", minimum=0)
-
-
-def parse_optional_ts(value, field):
-    if value in (None, "", 0):
-        return None
-    try:
-        ts = int(value)
-    except (TypeError, ValueError):
-        raise ApiError(400, "%s格式不正确" % field)
-    if ts <= now_ms():
-        raise ApiError(400, "%s必须是将来的时间" % field)
-    return ts
+# ---- Lifecycle & input validation ----
 
 
 def create(conn, cfg, user_id, data):
@@ -140,27 +118,46 @@ def update(conn, key_row, data):
     return get_owned(conn, key_row["user_id"], key_row["id"])
 
 
-# ---- Administrator operations ----
+def soft_delete(conn, user_id, key_id):
+    changed = conn.execute(
+        "UPDATE api_keys SET status = ?, deleted_at = ? "
+        "WHERE id = ? AND user_id = ? AND status != ?",
+        (KeyStatus.DELETED, now_ms(), key_id, user_id, KeyStatus.DELETED),
+    ).rowcount
+    if not changed:
+        raise ApiError(404, "密钥不存在")
 
 
-def live_counts(conn, user_ids):
-    if not user_ids:
-        return {}
-    rows = conn.execute(
-        "SELECT user_id, COUNT(*) FROM api_keys WHERE status != ? AND user_id IN (%s) "
-        "GROUP BY user_id" % ", ".join("?" * len(user_ids)),
-        [KeyStatus.DELETED] + list(user_ids),
-    )
-    return {row[0]: row[1] for row in rows}
+def parse_name(value, default=None):
+    name = str(value or "").strip() or default
+    if not name or len(name) > NAME_MAX:
+        raise ApiError(400, "名称需为 1-%d 个字符" % NAME_MAX)
+    return name
 
 
-def active_count(conn):
-    return conn.execute(
-        "SELECT COUNT(*) FROM api_keys WHERE status = ?", (KeyStatus.ACTIVE,)
-    ).fetchone()[0]
+def parse_quota(value):
+    if value in (None, "", 0, "0"):
+        return None
+    return parse_money(value, "额度上限", minimum=0)
 
 
-# ---- Sync worker and CLI ----
+def parse_optional_ts(value, field):
+    if value in (None, "", 0):
+        return None
+    try:
+        ts = int(value)
+    except (TypeError, ValueError):
+        raise ApiError(400, "%s格式不正确" % field)
+    if ts <= now_ms():
+        raise ApiError(400, "%s必须是将来的时间" % field)
+    return ts
+
+
+def _get(conn, key_id):
+    return conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
+
+
+# ---- Gateway sync & usage tracking ----
 
 
 def desired_and_managed(conn, cfg):

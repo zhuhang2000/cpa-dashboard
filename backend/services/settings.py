@@ -15,16 +15,6 @@ class RuntimeSettings:
         self._runtime = None
         self._runtime_lock = threading.Lock()
 
-    def _runtime_settings(self):
-        with self._runtime_lock:
-            if self._runtime is None:
-                conn = self.connect()
-                try:
-                    self._runtime = get_setting(conn, "runtime_settings", {}) or {}
-                finally:
-                    conn.close()
-            return self._runtime
-
     def get(self, name):
         if name not in EDITABLE_SETTINGS:
             raise KeyError(name)
@@ -52,3 +42,13 @@ class RuntimeSettings:
                 conn.close()
             self._runtime = current
         return self.all()
+
+    def _runtime_settings(self):
+        with self._runtime_lock:
+            if self._runtime is None:
+                conn = self.connect()
+                try:
+                    self._runtime = get_setting(conn, "runtime_settings", {}) or {}
+                finally:
+                    conn.close()
+            return self._runtime

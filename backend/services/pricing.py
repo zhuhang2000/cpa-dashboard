@@ -11,7 +11,7 @@ CACHE_READ_RATIO = 0.1
 CACHE_WRITE_RATIO = 1.25
 
 
-# ---- Shared ----
+# ---- Price model & quoting ----
 
 
 class Price:
@@ -43,14 +43,6 @@ class Price:
             "tiers": [{"threshold": threshold, **tier._rates()} for threshold, tier in self.tiers],
         }
 
-    def _rates(self):
-        return {
-            "input": round(self.input, 6),
-            "output": round(self.output, 6),
-            "cache_read": round(self.cache_read, 6),
-            "cache_write": round(self.cache_write, 6),
-        }
-
     def cost_micro(self, uncached_input, cache_read, cache_write, output):
         price = self
         for threshold, tier in self.tiers:
@@ -64,30 +56,13 @@ class Price:
         ) / PER_MILLION
         return int(round(cost * MICRO))
 
-
-def _model_candidates(model):
-    short = model.rsplit("/", 1)[-1]
-    seen = []
-    for name in (
-        model,
-        model.lower(),
-        re.sub(r"\(.*\)$", "", model).strip(),
-        short,
-        short.lower(),
-    ):
-        if name and name not in seen:
-            seen.append(name)
-    return seen
-
-
-def _lookup(candidates, exact, lower):
-    for name in candidates:
-        value = exact.get(name)
-        if value is None:
-            value = lower.get(name.lower())
-        if value is not None:
-            return value
-    return None
+    def _rates(self):
+        return {
+            "input": round(self.input, 6),
+            "output": round(self.output, 6),
+            "cache_read": round(self.cache_read, 6),
+            "cache_write": round(self.cache_write, 6),
+        }
 
 
 class PriceBook:
@@ -119,18 +94,54 @@ class PriceBook:
         return self.quote(model, user_discount)[:2]
 
 
-def _load_catalog(conn, cpamp_prices):
-    discounts, notes = {}, {}
-    for model, discount, note in conn.execute("SELECT model, discount, note FROM model_prices"):
-        if discount is not None:
-            discounts[model] = discount
-        if note:
-            notes[model] = note
-    hidden = set(get_setting(conn, "hidden_models", []) or [])
-    return PriceBook(discounts, cpamp_prices), notes, hidden
+def build_price_book(conn, cpamp_prices):
+    discounts = dict(
+        conn.execute("SELECT model, discount FROM model_prices WHERE discount IS NOT NULL")
+    )
+    return PriceBook(discounts, cpamp_prices)
 
 
-# ---- User operations ----
+def prices_from_external(raw):
+    """Convert adapter records into prices without opening the external database."""
+    return {model: _external_price(value) for model, value in raw.items()}
+
+
+def _model_candidates(model):
+    short = model.rsplit("/", 1)[-1]
+    seen = []
+    for name in (
+        model,
+        model.lower(),
+        re.sub(r"\(.*\)$", "", model).strip(),
+        short,
+        short.lower(),
+    ):
+        if name and name not in seen:
+            seen.append(name)
+    return seen
+
+
+def _lookup(candidates, exact, lower):
+    for name in candidates:
+        value = exact.get(name)
+        if value is None:
+            value = lower.get(name.lower())
+        if value is not None:
+            return value
+    return None
+
+
+def _external_price(value):
+    return Price(
+        value["input"],
+        value["output"],
+        value["cache_read"],
+        value["cache_write"],
+        [(tier["threshold"], _external_price(tier)) for tier in value.get("tiers", ())],
+    )
+
+
+# ---- Catalog & price administration ----
 
 
 def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
@@ -161,9 +172,6 @@ def list_prices(conn, cpamp_prices, currency_symbol, user_discount=None):
         )
         items.append(item)
     return {"items": items, "currency_symbol": currency_symbol}
-
-
-# ---- Administrator operations ----
 
 
 def admin_list_prices(conn, cpamp_prices):
@@ -251,29 +259,18 @@ def set_visibility(conn, data):
     return {"ok": True}
 
 
-# ---- Sync worker and CLI ----
+def _load_catalog(conn, cpamp_prices):
+    discounts, notes = {}, {}
+    for model, discount, note in conn.execute("SELECT model, discount, note FROM model_prices"):
+        if discount is not None:
+            discounts[model] = discount
+        if note:
+            notes[model] = note
+    hidden = set(get_setting(conn, "hidden_models", []) or [])
+    return PriceBook(discounts, cpamp_prices), notes, hidden
 
 
-def build_price_book(conn, cpamp_prices):
-    discounts = dict(
-        conn.execute("SELECT model, discount FROM model_prices WHERE discount IS NOT NULL")
-    )
-    return PriceBook(discounts, cpamp_prices)
-
-
-def prices_from_external(raw):
-    """Convert adapter records into prices without opening the external database."""
-    return {model: _external_price(value) for model, value in raw.items()}
-
-
-def _external_price(value):
-    return Price(
-        value["input"],
-        value["output"],
-        value["cache_read"],
-        value["cache_write"],
-        [(tier["threshold"], _external_price(tier)) for tier in value.get("tiers", ())],
-    )
+# ---- Model discovery ----
 
 
 def touch_model(conn, model, last_ms, calls):

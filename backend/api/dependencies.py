@@ -13,6 +13,9 @@ from services import accounts
 SESSION_COOKIE = "portal_sid"
 
 
+# ---- Runtime & request context ----
+
+
 def get_runtime(request: Request):
     return request.app.state.runtime
 
@@ -51,21 +54,7 @@ def is_https(request: Request):
     return request.url.scheme == "https"
 
 
-def _session_cookie(request: Request, token, max_age):
-    secure_conf = get_runtime(request).cfg["cookie_secure"]
-    secure = is_https(request) if secure_conf == "auto" else bool(secure_conf)
-    value = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"
-    return value + ("; Secure" if secure else "")
-
-
-def set_session_cookie(request: Request, response: Response, token, max_age):
-    response.headers.append("Set-Cookie", _session_cookie(request, token, max_age))
-
-
-def clear_session_cookie(response: Response):
-    response.headers.append(
-        "Set-Cookie", f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
-    )
+# ---- Authentication, permissions & cookies ----
 
 
 def current_user(request: Request, conn=Depends(get_connection), runtime=Depends(get_runtime)):
@@ -97,6 +86,26 @@ def require_admin(user=Depends(require_user)):
     if user["role"] != Role.ADMIN:
         raise ApiError(403, "需要管理员权限")
     return user
+
+
+def set_session_cookie(request: Request, response: Response, token, max_age):
+    response.headers.append("Set-Cookie", _session_cookie(request, token, max_age))
+
+
+def clear_session_cookie(response: Response):
+    response.headers.append(
+        "Set-Cookie", f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+    )
+
+
+def _session_cookie(request: Request, token, max_age):
+    secure_conf = get_runtime(request).cfg["cookie_secure"]
+    secure = is_https(request) if secure_conf == "auto" else bool(secure_conf)
+    value = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"
+    return value + ("; Secure" if secure else "")
+
+
+# ---- CSRF & request parsing ----
 
 
 async def check_csrf(request: Request):

@@ -18,6 +18,17 @@ from services import accounts, billing
 router = APIRouter(tags=["billing"])
 
 
+def _ledger_filters(request):
+    filters = {}
+    for name in ("operator", "start", "end"):
+        if query_arg(request, name):
+            filters[name] = int_arg(request, name, 0)
+    for name in ("q", "type", "tag"):
+        if query_arg(request, name):
+            filters[name] = query_arg(request, name)
+    return filters
+
+
 # ---- User endpoints ----
 
 
@@ -48,17 +59,6 @@ def redeem(
 def admin_list_transactions(user_id: int, request: Request, conn=Depends(get_connection)):
     user = accounts.get(conn, user_id)
     return billing.list_transactions(conn, user["id"], *pagination(request), admin=True)
-
-
-def _ledger_filters(request):
-    filters = {}
-    for name in ("operator", "start", "end"):
-        if query_arg(request, name):
-            filters[name] = int_arg(request, name, 0)
-    for name in ("q", "type", "tag"):
-        if query_arg(request, name):
-            filters[name] = query_arg(request, name)
-    return filters
 
 
 @router.get("/api/admin/billing/transactions", dependencies=[Depends(require_admin)])

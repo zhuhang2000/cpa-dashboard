@@ -10,10 +10,6 @@ from services.billing import money
 router = APIRouter(tags=["api_keys"])
 
 
-def _mask(key, prefix):
-    return key[: len(prefix) + 4] + "…" + key[-4:]
-
-
 def to_public(cfg, row, user):
     return {
         "id": row["id"],
@@ -28,6 +24,10 @@ def to_public(cfg, row, user):
         "created_at": row["created_at"],
         "last_used_at": row["last_used_at"],
     }
+
+
+def _mask(key, prefix):
+    return key[: len(prefix) + 4] + "…" + key[-4:]
 
 
 # ---- User endpoints ----

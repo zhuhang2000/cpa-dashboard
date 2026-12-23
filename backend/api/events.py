@@ -10,6 +10,9 @@ from services.events.definitions import get_event
 router = APIRouter(tags=["events"])
 
 
+# ---- User endpoints ----
+
+
 @router.get("/api/events/{event_id}/status")
 def status(
     event_id: str,
@@ -38,6 +41,9 @@ def claim(
     if "balance" in result:
         runtime.worker.trigger()
     return result
+
+
+# ---- Administrator endpoints ----
 
 
 @router.get(

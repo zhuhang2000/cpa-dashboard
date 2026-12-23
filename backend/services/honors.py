@@ -4,21 +4,6 @@ from core.db import transaction
 from core.errors import ApiError
 
 
-def grant(conn, user_id, honor_id, earned_at, source):
-    """Award once in the caller's transaction, preserving any existing selection."""
-    added = conn.execute(
-        "INSERT OR IGNORE INTO user_honors (user_id, honor_id, earned_at, source) "
-        "VALUES (?, ?, ?, ?)",
-        (user_id, honor_id, earned_at, source),
-    )
-    if added.rowcount:
-        conn.execute(
-            "UPDATE users SET equipped_badge = COALESCE(equipped_badge, ?), "
-            "equipped_title = COALESCE(equipped_title, ?) WHERE id = ?",
-            (honor_id, honor_id, user_id),
-        )
-
-
 def get_status(conn, user_id):
     rows = conn.execute(
         "SELECT u.equipped_badge, u.equipped_title, h.honor_id, h.earned_at, h.source "
@@ -58,3 +43,18 @@ def equip(conn, user_id, data):
             (status["equipped_badge"], status["equipped_title"], user_id),
         )
         return status
+
+
+def grant(conn, user_id, honor_id, earned_at, source):
+    """Award once in the caller's transaction, preserving any existing selection."""
+    added = conn.execute(
+        "INSERT OR IGNORE INTO user_honors (user_id, honor_id, earned_at, source) "
+        "VALUES (?, ?, ?, ?)",
+        (user_id, honor_id, earned_at, source),
+    )
+    if added.rowcount:
+        conn.execute(
+            "UPDATE users SET equipped_badge = COALESCE(equipped_badge, ?), "
+            "equipped_title = COALESCE(equipped_title, ?) WHERE id = ?",
+            (honor_id, honor_id, user_id),
+        )

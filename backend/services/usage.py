@@ -15,7 +15,7 @@ from services import accounts, api_keys, billing, pricing, promotions
 KEY_CLOCK_SKEW_MS = 5 * 60 * 1000
 
 
-# ---- Shared ----
+# ---- Time boundaries ----
 
 
 def day_start(ts, tz_offset_minutes):
@@ -28,6 +28,9 @@ def month_start(ts, tz_offset_minutes):
     local = datetime.datetime.fromtimestamp((ts + offset) / 1000, tz=datetime.timezone.utc)
     first = datetime.datetime(local.year, local.month, 1, tzinfo=datetime.timezone.utc)
     return int(first.timestamp() * 1000) - offset
+
+
+# ---- Usage logs & reporting ----
 
 
 def list_logs(conn, user_id, filters, size, offset):
@@ -53,24 +56,16 @@ def list_logs(conn, user_id, filters, size, offset):
     return {"items": [dict(row) for row in rows], "summary": dict(totals), "models": models}
 
 
-def _where(user_id, filters):
-    where, args = ["l.user_id = ?"], [user_id]
-    for field, expression in (
-        ("key_id", "l.key_id = ?"),
-        ("model", "l.model = ?"),
-        ("start", "l.ts >= ?"),
-        ("end", "l.ts < ?"),
-    ):
-        if field in filters:
-            where.append(expression)
-            args.append(filters[field])
-    if filters.get("status") in ("success", "failed"):
-        where.append("l.failed = ?")
-        args.append(1 if filters["status"] == "failed" else 0)
-    return " AND ".join(where), args
-
-
-# ---- User operations ----
+def export_logs(conn, user_id, filters):
+    where, args = _where(user_id, filters)
+    return [
+        dict(row)
+        for row in conn.execute(
+            "SELECT l.*, k.name AS key_name FROM usage_logs l LEFT JOIN api_keys k ON k.id = l.key_id "
+            "WHERE " + where + " ORDER BY l.ts DESC, l.id DESC LIMIT 100000",
+            args,
+        )
+    ]
 
 
 def summary(conn, user_id, days, tz_offset_minutes, now=None):
@@ -114,21 +109,6 @@ def summary(conn, user_id, days, tz_offset_minutes, now=None):
         "daily": [dict(row) for row in daily],
         "by_model": [dict(row) for row in by_model],
     }
-
-
-def export_logs(conn, user_id, filters):
-    where, args = _where(user_id, filters)
-    return [
-        dict(row)
-        for row in conn.execute(
-            "SELECT l.*, k.name AS key_name FROM usage_logs l LEFT JOIN api_keys k ON k.id = l.key_id "
-            "WHERE " + where + " ORDER BY l.ts DESC, l.id DESC LIMIT 100000",
-            args,
-        )
-    ]
-
-
-# ---- Administrator operations ----
 
 
 def overview(conn, tz_offset_minutes, now=None):
@@ -179,40 +159,24 @@ def overview(conn, tz_offset_minutes, now=None):
     }
 
 
-# ---- Sync worker and CLI ----
+def _where(user_id, filters):
+    where, args = ["l.user_id = ?"], [user_id]
+    for field, expression in (
+        ("key_id", "l.key_id = ?"),
+        ("model", "l.model = ?"),
+        ("start", "l.ts >= ?"),
+        ("end", "l.ts < ?"),
+    ):
+        if field in filters:
+            where.append(expression)
+            args.append(filters[field])
+    if filters.get("status") in ("success", "failed"):
+        where.append("l.failed = ?")
+        args.append(1 if filters["status"] == "failed" else 0)
+    return " AND ".join(where), args
 
 
-def cursor_key(node_id):
-    # Every node's CPAMP database numbers its events from 1, so each needs its own cursor.
-    return "cpamp_cursor:" + node_id
-
-
-def get_cursor(conn, node_id):
-    return get_setting(conn, cursor_key(node_id))
-
-
-def initialize_cursor(conn, node_id, cursor, models):
-    """Persist the first cursor and initial model catalogue atomically."""
-    with transaction(conn):
-        for row in models:
-            pricing.touch_model(conn, row["model"], row["last_ms"], row["calls"])
-        set_setting(conn, cursor_key(node_id), cursor)
-
-
-def normalize_tokens(row):
-    """Return uncached input, cache read/write, output, reasoning and total."""
-    output = _int(row["output_tokens"])
-    reasoning = _int(row["reasoning_tokens"])
-    if row["normalized_uncached_input_tokens"] is not None:
-        uncached = _int(row["normalized_uncached_input_tokens"])
-        cache_read = _int(row["normalized_cache_read_tokens"])
-        cache_write = _int(row["normalized_cache_creation_tokens"])
-    else:
-        cache_read = max(_int(row["cache_read_tokens"]), _int(row["cached_tokens"]))
-        cache_write = _int(row["cache_creation_tokens"])
-        uncached = max(_int(row["input_tokens"]) - cache_read - cache_write, 0)
-    total = _int(row["total_tokens"]) or (uncached + cache_read + cache_write + output)
-    return uncached, cache_read, cache_write, output, reasoning, total
+# ---- Ingestion & cursors ----
 
 
 def apply_batch(
@@ -285,6 +249,39 @@ def apply_batch(
             pricing.touch_model(conn, model, last_ms, calls)
         set_setting(conn, cursor_key(node_id), rows[-1]["id"])
     return billed, last_event_at or None
+
+
+def initialize_cursor(conn, node_id, cursor, models):
+    """Persist the first cursor and initial model catalogue atomically."""
+    with transaction(conn):
+        for row in models:
+            pricing.touch_model(conn, row["model"], row["last_ms"], row["calls"])
+        set_setting(conn, cursor_key(node_id), cursor)
+
+
+def get_cursor(conn, node_id):
+    return get_setting(conn, cursor_key(node_id))
+
+
+def cursor_key(node_id):
+    # Every node's CPAMP database numbers its events from 1, so each needs its own cursor.
+    return "cpamp_cursor:" + node_id
+
+
+def normalize_tokens(row):
+    """Return uncached input, cache read/write, output, reasoning and total."""
+    output = _int(row["output_tokens"])
+    reasoning = _int(row["reasoning_tokens"])
+    if row["normalized_uncached_input_tokens"] is not None:
+        uncached = _int(row["normalized_uncached_input_tokens"])
+        cache_read = _int(row["normalized_cache_read_tokens"])
+        cache_write = _int(row["normalized_cache_creation_tokens"])
+    else:
+        cache_read = max(_int(row["cache_read_tokens"]), _int(row["cached_tokens"]))
+        cache_write = _int(row["cache_creation_tokens"])
+        uncached = max(_int(row["input_tokens"]) - cache_read - cache_write, 0)
+    total = _int(row["total_tokens"]) or (uncached + cache_read + cache_write + output)
+    return uncached, cache_read, cache_write, output, reasoning, total
 
 
 def _int(value):
