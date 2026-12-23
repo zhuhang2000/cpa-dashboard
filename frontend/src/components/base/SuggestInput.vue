@@ -67,6 +67,7 @@ import { usePopover } from '@/composables/usePopover'
 // belong on the <input>, not the wrapper.
 defineOptions({ inheritAttrs: false })
 const props = defineProps({ options: { type: Array, default: () => [] } })
+const emit = defineEmits(['select', 'enter'])
 const value = defineModel({ type: String, default: '' })
 
 const listId = useId()
@@ -117,6 +118,7 @@ function pick(option) {
   value.value = option.value
   filtering.value = false
   list.close()
+  emit('select', option.value)
 }
 
 function onKeydown(e) {
@@ -127,10 +129,15 @@ function onKeydown(e) {
     const next = active.value + (e.key === 'ArrowDown' ? 1 : -1)
     active.value = next < 0 ? shown.value.length - 1 : next % shown.value.length
     nextTick(() => document.getElementById(`${listId}-${active.value}`)?.scrollIntoView({ block: 'nearest' }))
-  } else if (e.key === 'Enter' && expanded.value && active.value >= 0) {
-    // Pick the highlighted option instead of submitting the form.
-    e.preventDefault()
-    pick(shown.value[active.value])
+  } else if (e.key === 'Enter') {
+    if (e.isComposing || e.keyCode === 229) return
+    if (expanded.value && active.value >= 0) {
+      // Pick the highlighted option instead of submitting the form.
+      e.preventDefault()
+      pick(shown.value[active.value])
+    } else {
+      emit('enter', e)
+    }
   }
 }
 </script>
