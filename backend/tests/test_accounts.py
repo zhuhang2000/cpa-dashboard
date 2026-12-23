@@ -1,6 +1,7 @@
 """Account and key behavior exercised without HTTP or external services."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -14,8 +15,7 @@ NOW = 1700000000000
 DAY_MS = 86400000
 # The deployment settings the key operations read.
 KEY_CONFIG = {"max_keys_per_user": 10, "key_prefix": "sk-", "min_balance_to_call": 0}
-# The operator of user listings that are not about manager scopes.
-SYSTEM_ADMIN = {"role": Role.ADMIN, "tag": None}
+CLEANUP_SQL = Path(__file__).resolve().parents[1] / "tools" / "cleanup_legacy_schema.sql"
 
 
 @pytest.fixture
@@ -30,12 +30,20 @@ def account_db(tmp_path, monkeypatch):
         conn.close()
 
 
-def add_user(conn, username, *, role=Role.USER, tag=None):
+def add_user(conn, username, *, role=Role.USER, tag=None, tags=None):
     user_id = conn.execute(
-        "INSERT INTO users (username, password_hash, role, tag, balance_micro, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (username, "unused-test-hash", role, tag, 1000000, NOW),
+        "INSERT INTO users (username, password_hash, role, balance_micro, created_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (username, "unused-test-hash", role, 1000000, NOW),
     ).lastrowid
+    all_tags = list(tags or [])
+    if tag is not None:
+        all_tags.append(tag)
+    if all_tags:
+        conn.executemany(
+            "INSERT OR IGNORE INTO user_tags (user_id, tag) VALUES (?, ?)",
+            [(user_id, item) for item in all_tags],
+        )
     return accounts.get(conn, user_id)
 
 
@@ -92,16 +100,16 @@ def test_authenticated_visits_record_activity_at_most_every_ten_minutes(account_
 
 def test_banning_user_revokes_sessions_and_blocks_authentication(account_db):
     conn = account_db
-    user = add_user(conn, "alice", role=Role.MANAGER, tag="VIP")
+    user = add_user(conn, "alice", tag="VIP")
     first, _ = accounts.start_session(conn, user["id"], "127.0.0.1", 7)
     accounts.start_session(conn, user["id"], "127.0.0.2", 7)
 
     accounts.set_status(conn, user["id"], UserStatus.BANNED)
     changed = accounts.get(conn, user["id"])
-    assert (changed["status"], changed["role"], changed["tag"]) == (
+    assert (changed["status"], changed["role"], accounts.tags_for_user(conn, user["id"])) == (
         UserStatus.BANNED,
-        Role.MANAGER,
-        "VIP",
+        Role.USER,
+        ["VIP"],
     )
     assert (
         conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (user["id"],)).fetchone()[0]
@@ -122,9 +130,7 @@ def test_archived_users_are_listed_separately_and_keep_access(account_db):
     token, _ = accounts.start_session(conn, alice["id"], "127.0.0.1", 7)
 
     def listed(q="", archived=False):
-        return [
-            row["username"] for row in accounts.search(conn, SYSTEM_ADMIN, q, 20, 0, archived)[1]
-        ]
+        return [row["username"] for row in accounts.search(conn, q, 20, 0, archived)[1]]
 
     accounts.set_archived(conn, [alice["id"]], True)
     assert listed() == ["alina", "operator"]
@@ -164,10 +170,10 @@ def test_user_list_sorts_by_latest_key_use_and_account_totals(account_db):
     api_keys.soft_delete(conn, recent["id"], api_keys.list_for_user(conn, recent["id"])[0]["id"])
 
     def listed(sort="last_used", desc=True):
-        rows = accounts.search(conn, SYSTEM_ADMIN, "", 20, 0, False, sort, desc)[1]
+        rows = accounts.search(conn, "", 20, 0, False, sort, desc)[1]
         return [(row["username"], row["last_used_at"]) for row in rows]
 
-    default_rows = accounts.search(conn, SYSTEM_ADMIN, "", 20, 0)[1]
+    default_rows = accounts.search(conn, "", 20, 0)[1]
     assert [(row["username"], row["last_used_at"]) for row in default_rows] == listed("last_used")
     assert listed("last_used") == [
         ("recent", NOW - DAY_MS),
@@ -180,108 +186,106 @@ def test_user_list_sorts_by_latest_key_use_and_account_totals(account_db):
     assert listed("unknown") == listed("last_used")
 
 
-def test_tags_make_users_members_or_managers_of_a_group(account_db):
+def test_tags_assign_normalize_dedupe_and_clear(account_db):
     conn = account_db
     user = add_user(conn, "alice")
 
     def state():
         row = accounts.get(conn, user["id"])
-        return row["role"], row["tag"]
+        return row["role"], accounts.tags_for_user(conn, user["id"])
 
-    accounts.set_tags(conn, [user["id"]], "Team A", manager=False)
-    assert state() == (Role.USER, "Team A")
-    accounts.set_tags(conn, [user["id"]], "Team A", manager=True)
-    assert state() == (Role.MANAGER, "Team A")
-    # Back as a member, a former manager joins the group it is given, or none.
-    accounts.set_tags(conn, [user["id"]], "Team B", manager=False)
-    assert state() == (Role.USER, "Team B")
-    accounts.set_tags(conn, [user["id"]], None, manager=False)
-    assert state() == (Role.USER, None)
+    accounts.set_tags(conn, [user["id"]], ["  Team   A ", "team a", "VIP"])
+    assert state() == (Role.USER, ["Team A", "VIP"])
+    # Existing spelling wins regardless of typed case.
+    accounts.set_tags(conn, [user["id"]], ["team a", "vip", "Beta"])
+    assert state() == (Role.USER, ["Beta", "Team A", "VIP"])
+    accounts.set_tags(conn, [user["id"]], ["Team B"])
+    assert state() == (Role.USER, ["Team B"])
+    accounts.set_tags(conn, [user["id"]], [])
+    assert state() == (Role.USER, [])
+
+    with pytest.raises(ApiError, match="最多 20 个字符"):
+        accounts.set_tags(conn, [user["id"]], ["x" * 21])
+    with pytest.raises(ApiError, match="标签操作类型不正确"):
+        accounts.set_tags(conn, [user["id"]], ["VIP"], mode="unknown")
 
 
-def test_managers_reach_only_the_regular_users_sharing_their_tag(account_db):
+def test_user_search_filters_and_matches_multiple_tags(account_db):
+    conn = account_db
+    alice = add_user(conn, "alice")
+    bob = add_user(conn, "bob")
+    carol = add_user(conn, "carol")
+    accounts.set_tags(conn, [alice["id"]], ["VIP", "Team B"])
+    accounts.set_tags(conn, [carol["id"]], ["Team B"])
+    accounts.set_tags(conn, [bob["id"]], ["Other"])
+    accounts.set_archived(conn, [carol["id"]], True)
+
+    def listed(q="", archived=False, tag=None):
+        return [row["username"] for row in accounts.search(conn, q, 20, 0, archived, tag=tag)[1]]
+
+    assert accounts.tags_for_user(conn, alice["id"]) == ["Team B", "VIP"]
+    assert listed("vip") == ["alice"]
+    assert listed(tag="team b") == ["alice"]
+    assert listed(tag="team b", archived=True) == ["carol"]
+    assert listed(tag="Other") == ["bob"]
+
+
+def test_batch_tags_add_remove_replace_and_skip_admin(account_db):
     conn = account_db
     admin = add_user(conn, "root", role=Role.ADMIN)
     alice = add_user(conn, "alice")
     bob = add_user(conn, "bob")
-    carol = add_user(conn, "carol")
-    keeper = add_user(conn, "keeper", role=Role.MANAGER, tag="VIP")
-    peer = add_user(conn, "peer", role=Role.MANAGER, tag="VIP")
-    accounts.set_tags(conn, [alice["id"], carol["id"]], "VIP", manager=False)
-    accounts.set_tags(conn, [bob["id"]], "Other", manager=False)
-    accounts.set_archived(conn, [carol["id"]], True)
+    ids = [alice["id"], bob["id"]]
 
-    def listed(operator, q="", archived=False):
-        return [row["username"] for row in accounts.search(conn, operator, q, 20, 0, archived)[1]]
-
-    assert accounts.get(conn, alice["id"])["tag"] == "VIP"
-    # Archiving only splits the administrator's list; a manager keeps seeing its users.
-    assert listed(keeper) == listed(keeper, archived=True) == ["carol", "alice"]
-    assert listed(keeper, "car") == ["carol"]
-    # Only the administrator searches tags; a manager's search never reveals its tag.
-    assert listed(admin, "vip") == ["peer", "keeper", "alice"]
-    assert listed(keeper, "vip") == []
-    assert accounts.get_managed(conn, keeper, alice["id"])["id"] == alice["id"]
-    for other in (bob, admin, keeper, peer, {"id": 9999}):
-        with pytest.raises(ApiError) as exc:
-            accounts.get_managed(conn, keeper, other["id"])
-        assert exc.value.status == 404
-    # A tag alone grants nothing: a regular user in the group manages nobody.
-    member = accounts.get(conn, alice["id"])
-    assert listed(member) == []
-    with pytest.raises(ApiError):
-        accounts.get_managed(conn, member, alice["id"])
-
-
-def test_batch_tags_skip_the_system_administrator_and_are_counted(account_db):
-    conn = account_db
-    admin = add_user(conn, "root", role=Role.ADMIN)
-    ids = [add_user(conn, name)["id"] for name in ("alice", "bob")]
-    keeper = add_user(conn, "keeper", role=Role.MANAGER, tag="VIP")
-
-    # The system administrator is passed over like an unknown id and keeps its role.
-    assert accounts.set_tags(conn, ids + [admin["id"], 9999], "VIP", manager=True) == 2
+    # The system administrator is passed over like an unknown id and keeps no tags.
+    assert accounts.set_tags(conn, ids + [admin["id"], 9999], ["VIP"]) == 2
     untouched = accounts.get(conn, admin["id"])
-    assert (untouched["role"], untouched["tag"]) == (Role.ADMIN, None)
+    assert (untouched["role"], accounts.tags_for_user(conn, admin["id"])) == (Role.ADMIN, [])
 
-    assert accounts.set_tags(conn, ids, "VIP", manager=False) == 2
+    assert [dict(row) for row in accounts.list_tags(conn)] == [{"tag": "VIP", "users": 2}]
+    assert accounts.set_tags(conn, [alice["id"]], ["vip", "Team A"], mode="add") == 1
+    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A", "VIP"]
     assert [dict(row) for row in accounts.list_tags(conn)] == [
-        {"tag": "VIP", "users": 2, "managers": 1}
+        {"tag": "Team A", "users": 1},
+        {"tag": "VIP", "users": 2},
     ]
-    # One batch can appoint several managers of a group.
-    assert accounts.set_tags(conn, ids[:1] + [keeper["id"]], "VIP", manager=True) == 2
-    assert [dict(row) for row in accounts.list_tags(conn)] == [
-        {"tag": "VIP", "users": 1, "managers": 2}
-    ]
-    assert accounts.set_tags(conn, ids[1:], None, manager=False) == 1
-    assert accounts.get(conn, ids[1])["tag"] is None
+
+    # Add mode enforces MAX_USER_TAGS and rolls back atomically on overflow.
+    many = [f"T{i}" for i in range(accounts.MAX_USER_TAGS - 1)]
+    with pytest.raises(ApiError, match=f"最多设置 {accounts.MAX_USER_TAGS} 个标签"):
+        accounts.set_tags(conn, [alice["id"]], many, mode="add")
+    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A", "VIP"]
+
+    # Remove mode keeps remaining tags.
+    assert accounts.set_tags(conn, [alice["id"]], ["VIP"], mode="remove") == 1
+    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A"]
+    assert accounts.set_tags(conn, [bob["id"]], [], mode="replace") == 1
+    assert accounts.tags_for_user(conn, bob["id"]) == []
+    assert accounts.set_tags(conn, [], ["VIP"]) == 0
 
 
-def test_aliases_name_managed_accounts_and_find_them(account_db):
+def test_aliases_name_accounts_and_find_them(account_db):
     conn = account_db
     admin = add_user(conn, "root", role=Role.ADMIN)
     alice = add_user(conn, "alice", tag="VIP")
     bob = add_user(conn, "bob")
-    keeper = add_user(conn, "keeper", role=Role.MANAGER, tag="VIP")
 
-    def listed(operator, q):
-        return [row["username"] for row in accounts.search(conn, operator, q, 20, 0)[1]]
+    def listed(q):
+        return [row["username"] for row in accounts.search(conn, q, 20, 0)[1]]
 
-    accounts.set_alias(conn, admin, alice["id"], "张三 计科")
-    accounts.set_alias(conn, admin, admin["id"], "站长")
+    accounts.set_alias(conn, alice["id"], "张三 计科")
+    accounts.set_alias(conn, admin["id"], "站长")
     aliases = [accounts.get(conn, row["id"])["alias"] for row in (alice, admin, bob)]
     assert aliases == ["张三 计科", "站长", None]
-    assert listed(admin, "张三") == listed(keeper, "张三") == ["alice"]
+    assert listed("张三") == ["alice"]
 
-    # A manager names only the users it serves, and the whole staff shares that name.
-    accounts.set_alias(conn, keeper, alice["id"], "小张")
-    for other in (bob, admin, keeper):
-        with pytest.raises(ApiError) as exc:
-            accounts.set_alias(conn, keeper, other["id"], "x")
-        assert exc.value.status == 404
-    assert listed(admin, "小张") == ["alice"]
-    accounts.set_alias(conn, admin, alice["id"], None)
-    assert listed(admin, "小张") == []
+    accounts.set_alias(conn, alice["id"], "小张")
+    assert listed("小张") == ["alice"]
+    accounts.set_alias(conn, alice["id"], None)
+    assert listed("小张") == []
+    with pytest.raises(ApiError) as exc:
+        accounts.set_alias(conn, 9999, "x")
+    assert exc.value.status == 404
 
 
 def test_logout_revokes_only_the_selected_session(account_db):
@@ -326,14 +330,15 @@ def test_cli_admin_creation_promotion_and_password_reset(account_db):
     accounts.start_session(conn, user["id"], "127.0.0.2", 7)
 
     conn.execute(
-        "UPDATE users SET role = ?, status = ?, tag = ? WHERE id = ?",
-        (Role.MANAGER, UserStatus.BANNED, "VIP", user["id"]),
+        "UPDATE users SET role = ?, status = ? WHERE id = ?",
+        (Role.USER, UserStatus.BANNED, user["id"]),
     )
+    conn.execute("INSERT INTO user_tags (user_id, tag) VALUES (?, ?)", (user["id"], "VIP"))
     promoted, created = accounts.create_admin(conn, "alice")
     assert created is False
     assert promoted["role"] == Role.ADMIN
     assert promoted["status"] == UserStatus.ACTIVE
-    assert promoted["tag"] is None
+    assert accounts.tags_for_user(conn, user["id"]) == []
     assert promoted["password_hash"] == user["password_hash"]
 
     with pytest.raises(ApiError):
@@ -397,3 +402,326 @@ def test_registration_rolls_back_account_when_session_creation_fails(account_db)
 
     assert accounts.find_by_username(conn, "alice") is None
     assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+
+
+def _schema_signature(conn):
+    tables = [
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence' ORDER BY name"
+        )
+    ]
+    indexes = [
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+    ]
+    columns = {
+        table: [row[1] for row in conn.execute(f"PRAGMA table_info({table})")] for table in tables
+    }
+    return tables, indexes, columns
+
+
+def test_cleanup_legacy_schema_sql_upgrades_v16_database(tmp_path):
+    legacy_path = str(tmp_path / "legacy-v16.sqlite")
+    fresh_path = str(tmp_path / "fresh.sqlite")
+    init_db(fresh_path)
+
+    conn = connect(legacy_path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                email TEXT COLLATE NOCASE UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
+                status TEXT NOT NULL DEFAULT 'active',
+                balance_micro INTEGER NOT NULL DEFAULT 0,
+                total_recharge_micro INTEGER NOT NULL DEFAULT 0,
+                total_spent_micro INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                last_login_at INTEGER,
+                last_login_ip TEXT,
+                archived_at INTEGER,
+                tag TEXT COLLATE NOCASE,
+                alias TEXT,
+                last_active_at INTEGER,
+                equipped_badge TEXT,
+                equipped_title TEXT,
+                invite_code TEXT COLLATE NOCASE,
+                invited_by INTEGER REFERENCES users(id)
+            );
+            CREATE INDEX idx_users_tag ON users(tag);
+            CREATE UNIQUE INDEX idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL;
+            CREATE INDEX idx_users_invited_by ON users(invited_by) WHERE invited_by IS NOT NULL;
+
+            CREATE TABLE sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                ip TEXT,
+                user_agent TEXT
+            );
+            CREATE INDEX idx_sessions_user ON sessions(user_id);
+
+            CREATE TABLE api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                name TEXT NOT NULL,
+                key TEXT NOT NULL UNIQUE,
+                key_hash TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'active',
+                quota_micro INTEGER,
+                used_micro INTEGER NOT NULL DEFAULT 0,
+                request_count INTEGER NOT NULL DEFAULT 0,
+                expires_at INTEGER,
+                created_at INTEGER NOT NULL,
+                last_used_at INTEGER,
+                deleted_at INTEGER
+            );
+            CREATE INDEX idx_api_keys_user ON api_keys(user_id);
+
+            CREATE TABLE usage_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_hash TEXT NOT NULL UNIQUE,
+                source_id INTEGER,
+                user_id INTEGER NOT NULL,
+                key_id INTEGER NOT NULL,
+                ts INTEGER NOT NULL,
+                model TEXT NOT NULL,
+                endpoint TEXT,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+                cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                cost_micro INTEGER NOT NULL DEFAULT 0,
+                failed INTEGER NOT NULL DEFAULT 0,
+                latency_ms INTEGER,
+                stream INTEGER,
+                price_source TEXT
+            );
+            CREATE INDEX idx_usage_user_ts ON usage_logs(user_id, ts);
+            CREATE INDEX idx_usage_key_ts ON usage_logs(key_id, ts);
+            CREATE INDEX idx_usage_ts ON usage_logs(ts);
+
+            CREATE TABLE transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                type TEXT NOT NULL,
+                amount_micro INTEGER NOT NULL,
+                balance_after_micro INTEGER NOT NULL,
+                ref TEXT,
+                note TEXT,
+                operator_id INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX idx_transactions_user ON transactions(user_id, created_at);
+            CREATE INDEX idx_transactions_created ON transactions(created_at);
+
+            CREATE TABLE redeem_codes (
+                code TEXT PRIMARY KEY,
+                amount_micro INTEGER NOT NULL,
+                batch TEXT,
+                status TEXT NOT NULL DEFAULT 'unused',
+                created_by INTEGER,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER,
+                used_by INTEGER,
+                used_at INTEGER,
+                type TEXT NOT NULL DEFAULT 'recharge' CHECK (type IN ('recharge', 'gift'))
+            );
+            CREATE INDEX idx_redeem_codes_created ON redeem_codes(created_at);
+
+            CREATE TABLE orders (
+                order_no TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                channel TEXT NOT NULL,
+                pay_amount TEXT NOT NULL,
+                credit_micro INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                trade_no TEXT,
+                created_at INTEGER NOT NULL,
+                paid_at INTEGER
+            );
+            CREATE INDEX idx_orders_user ON orders(user_id, created_at);
+
+            CREATE TABLE model_prices (
+                model TEXT PRIMARY KEY,
+                input_price REAL NOT NULL DEFAULT 0,
+                output_price REAL NOT NULL DEFAULT 0,
+                cache_read_price REAL,
+                cache_write_price REAL,
+                note TEXT,
+                updated_at INTEGER NOT NULL,
+                discount REAL
+            );
+
+            CREATE TABLE seen_models (
+                model TEXT PRIMARY KEY,
+                last_seen_ms INTEGER NOT NULL,
+                calls INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE notices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content TEXT NOT NULL,
+                created_by INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE INDEX idx_notices_created ON notices(created_at);
+            CREATE INDEX idx_notices_updated ON notices(updated_at);
+
+            CREATE TABLE notice_reads (
+                notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+                notice_version INTEGER NOT NULL,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                first_read_at INTEGER NOT NULL,
+                PRIMARY KEY (notice_id, notice_version, user_id)
+            );
+
+            CREATE TABLE event_claims (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                event_id TEXT NOT NULL,
+                gift_id TEXT NOT NULL,
+                amount_micro INTEGER NOT NULL CHECK (amount_micro >= 0),
+                claimed_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, event_id, gift_id)
+            );
+            CREATE INDEX idx_event_claims_gift ON event_claims(event_id, gift_id);
+
+            CREATE TABLE user_honors (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                honor_id TEXT NOT NULL,
+                earned_at INTEGER NOT NULL,
+                source TEXT NOT NULL,
+                PRIMARY KEY (user_id, honor_id)
+            );
+
+            CREATE TABLE event_invite_codes (
+                code TEXT PRIMARY KEY COLLATE NOCASE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                event_id TEXT NOT NULL,
+                gift_id TEXT NOT NULL,
+                bonus_micro INTEGER NOT NULL CHECK (bonus_micro >= 0),
+                max_uses INTEGER NOT NULL CHECK (max_uses > 0),
+                used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+                UNIQUE (user_id, event_id, gift_id)
+            );
+
+            PRAGMA user_version = 16;
+            """
+        )
+        conn.executemany(
+            "INSERT INTO users (id, username, password_hash, role, tag, last_login_at, "
+            "last_login_ip, last_active_at, invited_by, created_at) "
+            "VALUES (?, ?, 'h', ?, ?, ?, '127.0.0.1', ?, ?, ?)",
+            [
+                (1, "root", Role.ADMIN, "LegacyAdmin", NOW, NOW, None, NOW),
+                (2, "keeper", "manager", " VIP ", NOW, NOW, None, NOW),
+                (3, "alice", Role.USER, "VIP", NOW, NOW, None, NOW),
+                (4, "blank", Role.USER, "   ", NOW, NOW, None, NOW),
+                (5, "plain", Role.USER, None, NOW, NOW, 3, NOW),
+            ],
+        )
+        conn.execute(
+            "INSERT INTO orders (order_no, user_id, channel, pay_amount, credit_micro, created_at) "
+            "VALUES ('ORD-1', 3, 'epay', '10.00', 10000000, ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO model_prices (model, input_price, output_price, discount, note, updated_at) "
+            "VALUES ('gpt-5', 1.0, 2.0, 0.8, 'promo', ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES ('t1', 3, ?, ?)",
+            (NOW, NOW + DAY_MS),
+        )
+        conn.execute(
+            "INSERT INTO api_keys (user_id, name, key, key_hash, created_at) VALUES (3, 'k', 'sk-1', 'kh1', ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO transactions (user_id, type, amount_micro, balance_after_micro, operator_id, created_at) "
+            "VALUES (3, 'admin', 1000000, 1000000, 2, ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO notices (id, content, created_at, updated_at) VALUES (1, 'hi', ?, ?)",
+            (NOW, NOW),
+        )
+        conn.execute(
+            "INSERT INTO notice_reads (notice_id, notice_version, user_id, first_read_at) VALUES (1, 1, 3, ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO event_claims (user_id, event_id, gift_id, amount_micro, claimed_at) "
+            "VALUES (3, 'christmas-2026', '2026-12-19', 100, ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO user_honors (user_id, honor_id, earned_at, source) VALUES (3, 'tree', ?, 'christmas-2026')",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO event_invite_codes (code, user_id, event_id, gift_id, bonus_micro, max_uses) "
+            "VALUES ('XMAS-1', 3, 'christmas-2026', '2026-12-19', 100, 5)"
+        )
+        conn.executescript(CLEANUP_SQL.read_text(encoding="utf-8"))
+    finally:
+        conn.close()
+
+    init_db(legacy_path)
+    legacy_conn = connect(legacy_path)
+    fresh_conn = connect(fresh_path)
+    try:
+        assert legacy_conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert legacy_conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert [tuple(r) for r in legacy_conn.execute("PRAGMA integrity_check").fetchall()] == [
+            ("ok",)
+        ]
+        assert _schema_signature(legacy_conn) == _schema_signature(fresh_conn)
+
+        rows = legacy_conn.execute(
+            "SELECT id, username, role, invited_by FROM users ORDER BY id"
+        ).fetchall()
+        assert [(r["username"], r["role"], r["invited_by"]) for r in rows] == [
+            ("root", Role.ADMIN, None),
+            ("keeper", Role.USER, None),
+            ("alice", Role.USER, None),
+            ("blank", Role.USER, None),
+            ("plain", Role.USER, 3),
+        ]
+        tags_by_user = accounts.tags_for_users(legacy_conn, [1, 2, 3, 4, 5])
+        assert tags_by_user == {3: ["VIP"]}
+        prices = [tuple(r) for r in legacy_conn.execute("SELECT * FROM model_prices").fetchall()]
+        assert prices == [("gpt-5", 0.8, "promo", NOW)]
+    finally:
+        legacy_conn.close()
+        fresh_conn.close()
+
+
+def test_init_db_rejects_uncleaned_legacy_version(tmp_path):
+    path = str(tmp_path / "uncleaned.sqlite")
+    conn = connect(path)
+    try:
+        conn.execute("PRAGMA user_version = 16")
+    finally:
+        conn.close()
+
+    with pytest.raises(RuntimeError, match="cleanup_legacy_schema.sql"):
+        init_db(path)

@@ -196,3 +196,31 @@ def test_openapi_is_available_to_admin(admin_client):
     assert "/api/billing/orders" not in paths and "/api/pay/epay/notify" not in paths
     assert "/api/keys/{key_id}" in paths
     assert admin_client.get("/api/docs").status_code == 200
+
+
+def test_regular_user_cannot_access_admin_endpoints_or_see_tags(client, runtime):
+    response = client.post(
+        "/api/auth/register", json={"username": "member", "password": "password-123"}
+    )
+    assert response.status_code == 200
+    user_id = response.json()["user"]["id"]
+    conn = runtime.db()
+    try:
+        conn.execute("INSERT INTO user_tags (user_id, tag) VALUES (?, ?)", (user_id, "VIP"))
+    finally:
+        conn.close()
+
+    me = client.get("/api/user/me").json()["user"]
+    assert "tag" not in me and "tags" not in me
+
+    for method, path, body in (
+        ("GET", "/api/admin/users", None),
+        ("GET", "/api/admin/tags", None),
+        ("POST", "/api/admin/users/tag", {"ids": [user_id], "tags": ["Other"]}),
+        ("PUT", f"/api/admin/users/{user_id}/alias", {"alias": "x"}),
+        ("POST", f"/api/admin/users/{user_id}/balance", {"amount": 5, "type": "recharge"}),
+        ("GET", f"/api/admin/users/{user_id}/billing/transactions", None),
+    ):
+        denied = client.request(method, path, json=body)
+        assert denied.status_code == 403, (method, path)
+        assert denied.json() == {"error": "需要管理员权限"}

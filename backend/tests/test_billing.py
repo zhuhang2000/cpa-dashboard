@@ -3,7 +3,7 @@
 import pytest
 
 from core.constants import RedeemType, TxType
-from core.db import MIGRATIONS, connect, init_db, transaction
+from core.db import connect, init_db, transaction
 from core.security import RateLimiter
 from services import billing, pricing
 
@@ -103,10 +103,14 @@ def test_admin_positive_adjustment_requires_type(admin_client):
 def test_all_transactions_filters_combine_and_the_totals_follow_them(billing_conn):
     conn = billing_conn
     conn.execute(
-        "INSERT INTO users(id, username, email, password_hash, role, tag, created_at) VALUES "
-        "(2, 'member', 'member@example.test', 'unused', 'user', 'VIP', 1), "
-        "(3, 'keeper', NULL, 'unused', 'manager', 'VIP', 1), "
-        "(4, 'root', NULL, 'unused', 'admin', NULL, 1)"
+        "INSERT INTO users(id, username, email, password_hash, role, created_at) VALUES "
+        "(2, 'member', 'member@example.test', 'unused', 'user', 1), "
+        "(3, 'operator', NULL, 'unused', 'admin', 1), "
+        "(4, 'root', NULL, 'unused', 'admin', 1)"
+    )
+    conn.executemany(
+        "INSERT INTO user_tags(user_id, tag) VALUES (?, ?)",
+        [(2, "VIP"), (2, "Beta")],
     )
     with transaction(conn):
         billing.apply_credit(conn, 2, 5000000, TxType.ADMIN, note="线下收款", operator_id=3)
@@ -123,23 +127,29 @@ def test_all_transactions_filters_combine_and_the_totals_follow_them(billing_con
     totals = (every["total"], every["sum_credit"], every["sum_debit"], every["sum_amount"])
     assert totals == (4, 10, -1, 9)
     assert every["operators"] == [
-        {"id": 3, "username": "keeper", "role": "manager"},
+        {"id": 3, "username": "operator", "role": "admin"},
         {"id": 4, "username": "root", "role": "admin"},
     ]
     newest = every["items"][0]
-    assert (newest["username"], newest["tag"], newest["operator"]) == ("customer", "", "root")
+    assert (newest["username"], newest["tags"], newest["operator"]) == ("customer", [], "root")
     vip = listed(tag="vip")
-    assert (vip["total"], vip["sum_amount"]) == (3, 6)
+    beta = listed(tag="beta")
+    assert (vip["total"], vip["sum_amount"]) == (beta["total"], beta["sum_amount"]) == (3, 6)
+    assert vip["items"][0]["tags"] == ["Beta", "VIP"]
     # Administrators see full redeem codes and who adjusted the balance.
     assert [(item["ref"], item["operator"]) for item in vip["items"]] == [
         ("AAAA-BBBB-CCCC-DDDD", ""),
-        ("", "keeper"),
-        ("", "keeper"),
+        ("", "operator"),
+        ("", "operator"),
     ]
     # The filters combine, and every total covers exactly the entries they keep.
-    by_keeper = listed(operator=3, type=TxType.ADMIN, tag="VIP")
-    assert [item["amount"] for item in by_keeper["items"]] == [-1, 5]
-    assert (by_keeper["sum_credit"], by_keeper["sum_debit"], by_keeper["sum_amount"]) == (5, -1, 4)
+    by_operator = listed(operator=3, type=TxType.ADMIN, tag="VIP")
+    assert [item["amount"] for item in by_operator["items"]] == [-1, 5]
+    assert (by_operator["sum_credit"], by_operator["sum_debit"], by_operator["sum_amount"]) == (
+        5,
+        -1,
+        4,
+    )
     in_range = listed(start=2000, end=4000)
     assert [item["amount"] for item in in_range["items"]] == [2, -1]
     assert (in_range["sum_credit"], in_range["sum_debit"]) == (2, -1)
@@ -153,8 +163,10 @@ def test_all_transactions_filters_combine_and_the_totals_follow_them(billing_con
     nothing = {"items": [], "total": 0, "sum_amount": 0, "sum_credit": 0, "sum_debit": 0}
     assert listed(tag="Other") == {**every, **nothing}
     # Entries follow their user, so moving the user to another tag moves its history too.
-    conn.execute("UPDATE users SET tag = 'Other' WHERE id = 2")
+    conn.execute("DELETE FROM user_tags WHERE user_id = 2")
+    conn.execute("INSERT INTO user_tags(user_id, tag) VALUES (2, 'Other')")
     assert listed(tag="Other")["total"] == 3
+    assert listed(tag="VIP")["total"] == 0
 
 
 def test_pricing_precedence_aliases_and_public_visibility(billing_conn):
@@ -263,34 +275,3 @@ def test_public_prices_carry_the_discount_and_official_prices(billing_conn):
         None,
         None,
     )
-
-
-def test_schema_v9_migrates_legacy_model_prices(tmp_path):
-    path = str(tmp_path / "legacy.sqlite")
-    conn = connect(path)
-    try:
-        conn.executescript("\n".join(MIGRATIONS[:8]) + "\nPRAGMA user_version = 8;")
-        conn.execute(
-            "INSERT INTO model_prices "
-            "(model, input_price, output_price, cache_read_price, cache_write_price, note, updated_at) "
-            "VALUES ('no-note', 1, 2, NULL, NULL, NULL, 1)"
-        )
-        conn.execute(
-            "INSERT INTO model_prices "
-            "(model, input_price, output_price, cache_read_price, cache_write_price, note, updated_at) "
-            "VALUES ('with-note', 3, 4, NULL, NULL, '  支持 1M  ', 1)"
-        )
-    finally:
-        conn.close()
-
-    init_db(path)
-    conn = connect(path)
-    try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
-        rows = [
-            tuple(r)
-            for r in conn.execute("SELECT model, discount, note FROM model_prices").fetchall()
-        ]
-        assert rows == [("with-note", None, "  支持 1M  ")]
-    finally:
-        conn.close()

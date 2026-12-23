@@ -7,9 +7,7 @@ from fastapi.testclient import TestClient
 
 from core.config import load_config
 from core.constants import RedeemStatus, RedeemType, TxType
-from core.db import MIGRATIONS, SCHEMA_V1, connect, init_db, now_ms
-from core.errors import ApiError
-from core.security import RateLimiter
+from core.db import MIGRATIONS, connect, init_db, now_ms
 from runtime.app import Runtime, create_app
 from services import accounts, billing
 
@@ -80,70 +78,13 @@ def test_delete_codes_removes_unused_and_disabled_but_preserves_redeemed(redeem_
     assert client.get("/api/user/me").json()["user"]["balance"] == 5
 
 
-def test_v1_migration_preserves_existing_codes_balances_and_recharge_history(tmp_path):
-    path = tmp_path / "legacy.sqlite"
-    used_code = "AAAA-BBBB-CCCC-DDDD"
-    unused_code = "EEEE-FFFF-GGGG-HHHH"
-    stamp = now_ms()
-    conn = connect(path)
-    try:
-        conn.executescript(SCHEMA_V1 + "\nPRAGMA user_version = 1;")
-        user_id = conn.execute(
-            "INSERT INTO users (username, password_hash, balance_micro, total_recharge_micro, "
-            "created_at) VALUES (?, ?, ?, ?, ?)",
-            ("legacy", "unused-password-hash", 7000000, 7000000, stamp),
-        ).lastrowid
-        conn.executemany(
-            "INSERT INTO redeem_codes (code, amount_micro, status, created_at, used_by, used_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                (used_code, 7000000, RedeemStatus.USED, stamp, user_id, stamp),
-                (unused_code, 11000000, RedeemStatus.UNUSED, stamp, None, None),
-            ],
-        )
-        conn.execute(
-            "INSERT INTO transactions (user_id, type, amount_micro, balance_after_micro, ref, "
-            "note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, TxType.REDEEM, 7000000, 7000000, used_code, "兑换码充值", stamp),
-        )
-        original_user = dict(accounts.get(conn, user_id))
-        original_ledger = dict(conn.execute("SELECT * FROM transactions").fetchone())
-        original_codes = [
-            dict(row) for row in conn.execute("SELECT * FROM redeem_codes ORDER BY code")
-        ]
-    finally:
-        conn.close()
-
+def test_init_db_is_idempotent(tmp_path):
+    path = tmp_path / "fresh.sqlite"
     init_db(path)
     init_db(path)
     conn = connect(path)
     try:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
-        assert dict(accounts.get(conn, user_id)) == {
-            **original_user,
-            "archived_at": None,
-            "tag": None,
-            "alias": None,
-            "last_active_at": original_user["last_login_at"],
-            "equipped_badge": None,
-            "equipped_title": None,
-            "invite_code": None,
-            "invited_by": None,
-        }
-        assert dict(conn.execute("SELECT * FROM transactions").fetchone()) == original_ledger
-        migrated = [dict(row) for row in conn.execute("SELECT * FROM redeem_codes ORDER BY code")]
-        assert migrated == [{**row, "type": RedeemType.RECHARGE} for row in original_codes]
-        limiter = RateLimiter()
-        with pytest.raises(ApiError) as exc:
-            billing.redeem(conn, user_id, used_code, limiter, "127.0.0.1")
-        assert exc.value.status == 400
-        assert billing.redeem(conn, user_id, unused_code, limiter, "127.0.0.1") == {
-            "amount": 11,
-            "balance": 18,
-        }
-        assert accounts.get(conn, user_id)["total_recharge_micro"] == 18000000
-        assert billing.recharge_totals(conn, 0) == 18000000
-        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 2
     finally:
         conn.close()
 

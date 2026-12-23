@@ -199,11 +199,9 @@ def upsert_price(conn, data):
             conn.execute("DELETE FROM model_prices WHERE model = ?", (model,))
         else:
             conn.execute(
-                "INSERT INTO model_prices "
-                "(model, input_price, output_price, cache_read_price, cache_write_price, "
-                "discount, note, updated_at) VALUES (?, 0, 0, NULL, NULL, ?, ?, ?) "
-                "ON CONFLICT(model) DO UPDATE SET input_price = 0, output_price = 0, "
-                "cache_read_price = NULL, cache_write_price = NULL, "
+                "INSERT INTO model_prices (model, discount, note, updated_at) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(model) DO UPDATE SET "
                 "discount = excluded.discount, note = excluded.note, "
                 "updated_at = excluded.updated_at",
                 (model, discount, note, now),
@@ -232,11 +230,9 @@ def set_discounts(conn, data):
             )
         else:
             conn.executemany(
-                "INSERT INTO model_prices "
-                "(model, input_price, output_price, cache_read_price, cache_write_price, "
-                "discount, updated_at) VALUES (?, 0, 0, NULL, NULL, ?, ?) "
-                "ON CONFLICT(model) DO UPDATE SET input_price = 0, output_price = 0, "
-                "cache_read_price = NULL, cache_write_price = NULL, "
+                "INSERT INTO model_prices (model, discount, updated_at) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(model) DO UPDATE SET "
                 "discount = excluded.discount, updated_at = excluded.updated_at",
                 [(model, discount, now) for model in models],
             )

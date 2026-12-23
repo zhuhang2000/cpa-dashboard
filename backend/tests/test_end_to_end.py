@@ -221,10 +221,20 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
         assert users["total"] == int(not archived)
     me, _ = call(user, "GET", "/api/user/me")
     assert "archived_at" not in me["user"]
-    tagged, _ = call(admin, "POST", "/api/admin/users/tag", json={"ids": [user_id], "tag": "VIP"})
+    tagged, _ = call(
+        admin, "POST", "/api/admin/users/tag", json={"ids": [user_id], "tags": ["VIP", "Beta"]}
+    )
     assert tagged == {"updated": 1}
     tags, _ = call(admin, "GET", "/api/admin/tags")
-    assert tags == {"items": [{"tag": "VIP", "users": 1, "managers": 0}]}
+    assert tags == {
+        "items": [
+            {"tag": "Beta", "users": 1},
+            {"tag": "VIP", "users": 1},
+        ]
+    }
+    by_tag, _ = call(admin, "GET", "/api/admin/users", params={"tag": "Beta"})
+    assert [item["id"] for item in by_tag["items"]] == [user_id]
+    assert by_tag["items"][0]["tags"] == ["Beta", "VIP"]
     aliased, _ = call(
         admin,
         "PUT",
@@ -447,6 +457,7 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     )
     assert (tagged_ledger["total"], tagged_ledger["sum_amount"]) == (2, 15)
     assert {entry["username"] for entry in tagged_ledger["items"]} == {"scenario-user"}
+    assert all(entry["tags"] == ["Beta", "VIP"] for entry in tagged_ledger["items"])
     operator = tagged_ledger["operators"][0]
     assert operator["username"] == "scenario-admin"
     by_operator, _ = call(

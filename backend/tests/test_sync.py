@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from core.config import load_config
-from core.db import MIGRATIONS, connect, get_setting, init_db, now_ms, set_setting
+from core.db import connect, get_setting, init_db, now_ms, set_setting
 from integrations import cpamp
 from integrations.cpa import CPAError
 from runtime.sync import Node, SyncWorker
@@ -392,20 +392,3 @@ class SyncTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-def test_migration_moves_the_existing_cursor_to_node1(tmp_path):
-    path = str(tmp_path / "portal.sqlite")
-    conn = connect(path)
-    try:
-        conn.executescript("\n".join(MIGRATIONS[:6]) + "\nPRAGMA user_version = 6;")
-        set_setting(conn, "cpamp_cursor", 42)
-    finally:
-        conn.close()
-    init_db(path)
-    conn = connect(path)
-    try:
-        assert get_setting(conn, "cpamp_cursor") is None
-        assert get_setting(conn, "cpamp_cursor:node1") == 42
-    finally:
-        conn.close()

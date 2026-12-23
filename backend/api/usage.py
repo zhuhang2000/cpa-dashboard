@@ -198,7 +198,7 @@ def usage_export(
 # ---- Administrator endpoints ----
 
 
-# Like keys, a user's call records are for the system administrator only, not tag managers.
+# Call records for a specific user are restricted to administrators.
 @router.get("/api/admin/users/{user_id:int}/usage/logs", dependencies=[Depends(require_admin)])
 def admin_usage_logs(user_id: int, request: Request, conn=Depends(get_connection)):
     user = accounts.get(conn, user_id)

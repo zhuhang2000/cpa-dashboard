@@ -186,8 +186,8 @@ def recharge_daily(conn, start, tz_offset_minutes):
     ).fetchall()
 
 
-def adjust_balance(conn, user_id, operator_id, data, allow_gift=True):
-    """Credit or debit a user by hand; without allow_gift a credit must be a recharge."""
+def adjust_balance(conn, user_id, operator_id, data):
+    """Credit or debit a user by hand."""
     amount = parse_money(data.get("amount"), "调整金额", minimum=-1000000, maximum=1000000)
     tx_type, default_note = TxType.ADMIN, "管理员扣款"
     if amount > 0:
@@ -195,8 +195,6 @@ def adjust_balance(conn, user_id, operator_id, data, allow_gift=True):
         if credit_type not in RedeemType.ALL:
             raise ApiError(400, "请选择充值或赠送")
         if credit_type == RedeemType.GIFT:
-            if not allow_gift:
-                raise ApiError(403, "无权赠送余额，只能充值或扣款")
             tx_type, default_note = TxType.BONUS, "管理员赠送"
         else:
             default_note = "管理员充值"
@@ -222,7 +220,7 @@ def list_all_transactions(conn, page, size, offset, filters):
         args += [like_pattern(filters["q"])] * 2
     for field, expression in (
         ("type", "t.type = ?"),
-        ("tag", "u.tag = ?"),
+        ("tag", "EXISTS (SELECT 1 FROM user_tags ut WHERE ut.user_id = t.user_id AND ut.tag = ?)"),
         ("operator", "t.operator_id = ?"),
         ("start", "t.created_at >= ?"),
         ("end", "t.created_at < ?"),
@@ -239,15 +237,28 @@ def list_all_transactions(conn, page, size, offset, filters):
         args,
     ).fetchone()
     rows = conn.execute(
-        "SELECT t.*, u.username, u.tag, o.username AS operator FROM transactions t "
+        "SELECT t.*, u.username, o.username AS operator FROM transactions t "
         "JOIN users u ON u.id = t.user_id LEFT JOIN users o ON o.id = t.operator_id "
         "WHERE " + clause + " ORDER BY t.id DESC LIMIT ? OFFSET ?",
         args + [size, offset],
     ).fetchall()
+    user_ids = list({row["user_id"] for row in rows})
+    tags_by_user = {}
+    if user_ids:
+        placeholders = ", ".join("?" * len(user_ids))
+        for tag_row in conn.execute(
+            f"SELECT user_id, tag FROM user_tags WHERE user_id IN ({placeholders}) ORDER BY tag",
+            user_ids,
+        ):
+            tags_by_user.setdefault(tag_row["user_id"], []).append(tag_row["tag"])
     items = []
     for row in rows:
         item = _ledger_item(row, admin=True)
-        item.update(user_id=row["user_id"], username=row["username"], tag=row["tag"] or "")
+        item.update(
+            user_id=row["user_id"],
+            username=row["username"],
+            tags=tags_by_user.get(row["user_id"], []),
+        )
         items.append(item)
     operators = [
         {"id": row["id"], "username": row["username"], "role": row["role"]}

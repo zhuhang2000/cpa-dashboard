@@ -6,12 +6,10 @@ data migration. Keep this module free of imports so any module can use it.
 
 
 class Role:
-    """ADMIN runs the whole site; a MANAGER only sees and credits users sharing its tag."""
+    """ADMIN runs the whole site; USER accesses only its own console."""
 
     USER = "user"
     ADMIN = "admin"
-    MANAGER = "manager"
-    STAFF = (ADMIN, MANAGER)  # may open the user administration
 
 
 class UserStatus:

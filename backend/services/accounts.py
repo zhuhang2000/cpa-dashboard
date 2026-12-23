@@ -29,6 +29,8 @@ USER_SORTS = {
 }
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_\-]{3,32}$")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,253}\.[^@\s.]{2,}$")
+MAX_TAG_LEN = 20
+MAX_USER_TAGS = 20
 _DUMMY_HASH = []
 
 
@@ -326,40 +328,24 @@ def list_admin_invites(conn, user_id, page, size, offset):
     }
 
 
-def _managed_scope(operator):
-    """SQL condition on users u for the accounts operator administers, with its arguments.
-
-    The system administrator manages everyone; a manager only the regular users sharing
-    its tag, which also keeps it from crediting itself or another manager.
-    """
-    if operator["role"] == Role.ADMIN:
-        return "1", []
-    if operator["role"] == Role.MANAGER:
-        return "u.role = ? AND u.tag = ?", [Role.USER, operator["tag"]]
-    return "0", []
-
-
-def get_managed(conn, operator, user_id):
-    """The account operator administers; one outside its scope reads as missing."""
-    scope, args = _managed_scope(operator)
-    row = conn.execute(
-        "SELECT * FROM users u WHERE u.id = ? AND " + scope, [user_id] + args
-    ).fetchone()
-    if row is None:
-        raise ApiError(404, "用户不存在")
-    return row
-
-
-def search(conn, operator, q, limit, offset, archived=False, sort="last_used", desc=True):
-    """List the accounts operator administers; q matches usernames, emails and aliases."""
-    where, args = _managed_scope(operator)
+def search(conn, q, limit, offset, archived=False, sort="last_used", desc=True, tag=None):
+    """List accounts for the administrator; q matches usernames, emails, aliases and tags."""
+    where = "u.archived_at IS NOT NULL" if archived else "u.archived_at IS NULL"
+    args = []
     columns = ["u.username", "u.email", "u.alias"]
-    if operator["role"] == Role.ADMIN:
-        where += " AND u.archived_at IS NOT NULL" if archived else " AND u.archived_at IS NULL"
-        columns.append("u.tag")
+    tag = (tag or "").strip()
+    if tag:
+        where += " AND EXISTS (SELECT 1 FROM user_tags ut WHERE ut.user_id = u.id AND ut.tag = ?)"
+        args.append(tag)
     if q:
-        where += " AND (%s)" % " OR ".join("%s LIKE ? ESCAPE '\\'" % name for name in columns)
-        args += [like_pattern(q)] * len(columns)
+        pattern = like_pattern(q)
+        clauses = ["%s LIKE ? ESCAPE '\\'" % name for name in columns]
+        clauses.append(
+            "EXISTS (SELECT 1 FROM user_tags ut WHERE ut.user_id = u.id "
+            "AND ut.tag LIKE ? ESCAPE '\\')"
+        )
+        where += " AND (%s)" % " OR ".join(clauses)
+        args += [pattern] * (len(columns) + 1)
     order = "%s %s, u.id DESC" % (
         USER_SORTS.get(sort, USER_SORTS["last_used"]),
         "DESC" if desc else "ASC",
@@ -373,6 +359,26 @@ def search(conn, operator, q, limit, offset, archived=False, sort="last_used", d
     return total, rows
 
 
+def tags_for_users(conn, user_ids):
+    """Return {user_id: [tag, ...]} sorted by tag for the given user ids."""
+    ids = list(dict.fromkeys(user_ids))
+    if not ids:
+        return {}
+    placeholders = ", ".join("?" * len(ids))
+    result = {}
+    for row in conn.execute(
+        f"SELECT user_id, tag FROM user_tags WHERE user_id IN ({placeholders}) ORDER BY tag",
+        ids,
+    ):
+        result.setdefault(row["user_id"], []).append(row["tag"])
+    return result
+
+
+def tags_for_user(conn, user_id):
+    """Return sorted tags assigned to a single user."""
+    return tags_for_users(conn, [user_id]).get(user_id, [])
+
+
 def set_archived(conn, user_ids, archived):
     """Move accounts in or out of the inactive list; sign-in and keys are unaffected."""
     return conn.execute(
@@ -382,24 +388,112 @@ def set_archived(conn, user_ids, archived):
     ).rowcount
 
 
-def set_tags(conn, user_ids, tag, manager):
-    """Put users into a tag group as members, or as managers serving it.
+def _normalize_tags(tags):
+    if tags is None:
+        return []
+    if not isinstance(tags, (list, tuple)) or any(not isinstance(item, str) for item in tags):
+        raise ApiError(400, "标签格式不正确")
+    seen = set()
+    cleaned = []
+    for item in tags:
+        tag = " ".join(item.split())
+        if not tag:
+            continue
+        if len(tag) > MAX_TAG_LEN:
+            raise ApiError(400, f"单个标签最多 {MAX_TAG_LEN} 个字符")
+        key = tag.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(tag)
+    return cleaned
 
-    A None tag takes members out of any group, while a manager always needs the group it serves.
+
+def _canonical_tags(conn, tags):
+    if not tags:
+        return []
+    placeholders = ", ".join("?" * len(tags))
+    existing = {
+        row["tag"].lower(): row["tag"]
+        for row in conn.execute(
+            f"SELECT DISTINCT tag FROM user_tags WHERE tag IN ({placeholders})",
+            tags,
+        )
+    }
+    return [existing.get(tag.lower(), tag) for tag in tags]
+
+
+def set_tags(conn, user_ids, tags, mode="replace"):
+    """Assign, append or remove multiple tags on non-admin users.
+
+    - replace: overwrite each target user's tags with the given list (empty clears all tags).
+    - add: append tags without exceeding MAX_USER_TAGS per user.
+    - remove: remove specified tags and keep any other tags.
     """
-    return conn.execute(
-        "UPDATE users SET role = ?, tag = ? WHERE role != ? AND id IN (%s)"
-        % ", ".join("?" * len(user_ids)),
-        [Role.MANAGER if manager else Role.USER, tag, Role.ADMIN] + user_ids,
-    ).rowcount
+    if mode not in ("replace", "add", "remove"):
+        raise ApiError(400, "标签操作类型不正确")
+    if not isinstance(user_ids, (list, tuple)) or any(
+        not isinstance(uid, int) or isinstance(uid, bool) for uid in user_ids
+    ):
+        raise ApiError(400, "用户列表格式不正确")
+    unique_ids = list(dict.fromkeys(user_ids))
+    if not unique_ids:
+        return 0
+    normalized = _normalize_tags(tags)
+    if mode == "replace":
+        if len(normalized) > MAX_USER_TAGS:
+            raise ApiError(400, f"单个用户最多设置 {MAX_USER_TAGS} 个标签")
+    elif not normalized:
+        raise ApiError(400, "请至少选择一个标签")
+
+    with transaction(conn):
+        id_placeholders = ", ".join("?" * len(unique_ids))
+        target_ids = [
+            row["id"]
+            for row in conn.execute(
+                f"SELECT id FROM users WHERE role != ? AND id IN ({id_placeholders})",
+                [Role.ADMIN] + unique_ids,
+            )
+        ]
+        if not target_ids:
+            return 0
+        target_placeholders = ", ".join("?" * len(target_ids))
+        canonical = _canonical_tags(conn, normalized)
+
+        if mode == "replace":
+            conn.execute(
+                f"DELETE FROM user_tags WHERE user_id IN ({target_placeholders})", target_ids
+            )
+            if canonical:
+                conn.executemany(
+                    "INSERT OR IGNORE INTO user_tags (user_id, tag) VALUES (?, ?)",
+                    [(uid, tag) for uid in target_ids for tag in canonical],
+                )
+        elif mode == "add":
+            conn.executemany(
+                "INSERT OR IGNORE INTO user_tags (user_id, tag) VALUES (?, ?)",
+                [(uid, tag) for uid in target_ids for tag in canonical],
+            )
+            too_many = conn.execute(
+                f"SELECT 1 FROM user_tags WHERE user_id IN ({target_placeholders}) "
+                "GROUP BY user_id HAVING COUNT(*) > ?",
+                target_ids + [MAX_USER_TAGS],
+            ).fetchone()
+            if too_many is not None:
+                raise ApiError(400, f"单个用户最多设置 {MAX_USER_TAGS} 个标签")
+        else:
+            tag_placeholders = ", ".join("?" * len(canonical))
+            conn.execute(
+                f"DELETE FROM user_tags WHERE user_id IN ({target_placeholders}) "
+                f"AND tag IN ({tag_placeholders})",
+                target_ids + canonical,
+            )
+    return len(target_ids)
 
 
 def list_tags(conn):
-    """Tags in use, each with how many regular users and managers carry it."""
+    """Tags in use, each with how many users carry it."""
     return conn.execute(
-        "SELECT tag, SUM(role = ?) AS users, SUM(role = ?) AS managers FROM users "
-        "WHERE tag IS NOT NULL GROUP BY tag ORDER BY tag",
-        (Role.USER, Role.MANAGER),
+        "SELECT tag, COUNT(*) AS users FROM user_tags GROUP BY tag ORDER BY tag"
     ).fetchall()
 
 
@@ -411,12 +505,12 @@ def set_status(conn, user_id, status):
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
-def set_alias(conn, operator, user_id, alias):
-    """Name an account operator administers so staff can recognize it; None clears the name.
+def set_alias(conn, user_id, alias):
+    """Name an account so administrators can recognize it; None clears the name.
 
-    All staff share one alias per account, and its owner never sees it.
+    The account owner never sees this alias.
     """
-    row = get_managed(conn, operator, user_id)
+    row = get(conn, user_id)
     conn.execute("UPDATE users SET alias = ? WHERE id = ?", (alias, row["id"]))
 
 
@@ -439,10 +533,12 @@ def create_admin(conn, username, password=None):
     validate_username(username)
     row = find_by_username(conn, username)
     if row:
-        conn.execute(
-            "UPDATE users SET role = ?, status = ?, tag = NULL WHERE id = ?",
-            (Role.ADMIN, UserStatus.ACTIVE, row["id"]),
-        )
+        with transaction(conn):
+            conn.execute(
+                "UPDATE users SET role = ?, status = ? WHERE id = ?",
+                (Role.ADMIN, UserStatus.ACTIVE, row["id"]),
+            )
+            conn.execute("DELETE FROM user_tags WHERE user_id = ?", (row["id"],))
         return get(conn, row["id"]), False
     if password is None:
         raise ValueError("password is required for a new administrator")

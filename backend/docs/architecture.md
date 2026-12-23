@@ -128,8 +128,8 @@ accounts、billing、pricing、settings → core / integrations（按需）
 - SQL 使用参数绑定，放在对应服务旁边；`tools/devstack.py` 为历史造数据直接写 SQL 是开发工具例外。
 - 统一使用 Ruff 格式与导入检查。服务的参数、返回值、事务要求和有意义的边界需要说明，不给逐行可读代码重复加注释。
 - 当前迁移保留了原字段转换、错误消息和状态码。现有接口通过 `json_body` 在权限检查后解析。
-- 只有超级管理员能调用的接口（`require_admin`）由管理后台页面负责参数整理和校验，后端按收到的值执行，只保留登录与权限检查、管理范围（如 `get_managed`）、会被他人同时改变的数据状态判断（如兑换码已被使用）和核心写入。命令行没有页面帮忙检查，与接口共用的密码规则放在 `reset_password` 里。普通用户和公开接口仍由后端校验和整理输入。
-- 数据库变更追加到 `core.db.MIGRATIONS`，不要修改已经在服务器执行过的历史迁移。
+- 只有超级管理员能调用的接口（`require_admin`）由管理后台页面负责参数整理和校验，后端按收到的值执行，只保留登录与权限检查、会被他人同时改变的数据状态判断（如兑换码已被使用）和核心写入。命令行没有页面帮忙检查，与接口共用的密码规则放在 `reset_password` 里。普通用户和公开接口仍由后端校验和整理输入。
+- 数据库结构统一定义在 `core.db.SCHEMA_V1` 中。
 - 不在导入模块时初始化数据库、连接外部系统或启动线程。
 
 `backend` 是唯一 Python 导入根目录，例如 `from services import accounts`、`from core.db import transaction`、`from runtime.app import Runtime, create_app`。使用 `python backend/server.py` 或在 `backend/` 下执行 `python server.py`，不要混用 `portal.*`、`backend.*` 或旧的 `from db import ...` 等路径。ASGI 工具可在 `backend/` 下使用 `.venv/bin/uvicorn runtime.app:create_app --factory`，日常启动使用 `.venv/bin/python server.py`。

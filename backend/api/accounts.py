@@ -11,11 +11,9 @@ from api.dependencies import (
     json_body,
     pagination,
     require_admin,
-    require_staff,
     require_user,
     set_session_cookie,
 )
-from core.constants import Role
 from services import accounts, api_keys, honors
 from services.billing import money
 
@@ -152,15 +150,17 @@ def change_password(
 # ---- Administrator endpoints ----
 
 
-@router.get("/api/admin/users")
-def admin_list_users(request: Request, staff=Depends(require_staff), conn=Depends(get_connection)):
+@router.get("/api/admin/users", dependencies=[Depends(require_admin)])
+def admin_list_users(request: Request, conn=Depends(get_connection)):
     page, size, offset = pagination(request)
     q = (request.query_params.get("q") or "").strip()
     archived = request.query_params.get("archived") == "1"
     sort = request.query_params.get("sort") or "last_used"
     desc = request.query_params.get("order") != "asc"
-    total, rows = accounts.search(conn, staff, q, size, offset, archived, sort, desc)
+    tag = (request.query_params.get("tag") or "").strip()
+    total, rows = accounts.search(conn, q, size, offset, archived, sort, desc, tag=tag)
     key_counts = api_keys.live_counts(conn, [row["id"] for row in rows])
+    tags_by_user = accounts.tags_for_users(conn, [row["id"] for row in rows])
     items = []
     for row in rows:
         item = user_public(row)
@@ -168,10 +168,8 @@ def admin_list_users(request: Request, staff=Depends(require_staff), conn=Depend
             alias=row["alias"] or "",
             key_count=key_counts.get(row["id"], 0),
             last_used_at=row["last_used_at"],
+            tags=tags_by_user.get(row["id"], []),
         )
-        # Tags are the system administrator's bookkeeping; a manager only sees its users.
-        if staff["role"] == Role.ADMIN:
-            item["tag"] = row["tag"] or ""
         items.append(item)
     return {"items": items, "total": total, "page": page, "page_size": size}
 
@@ -192,17 +190,20 @@ def admin_archive_users(
 def admin_tag_users(
     admin=Depends(require_admin), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    updated = accounts.set_tags(conn, data.get("ids"), data.get("tag"), data.get("manager"))
+    if "tags" in data:
+        tags = data.get("tags")
+    else:
+        single = data.get("tag")
+        tags = [single] if single else []
+    mode = data.get("mode") or "replace"
+    updated = accounts.set_tags(conn, data.get("ids"), tags, mode=mode)
     return {"updated": updated}
 
 
 @router.get("/api/admin/tags", dependencies=[Depends(require_admin)])
 def admin_list_tags(conn=Depends(get_connection)):
     return {
-        "items": [
-            {"tag": row["tag"], "users": row["users"], "managers": row["managers"]}
-            for row in accounts.list_tags(conn)
-        ]
+        "items": [{"tag": row["tag"], "users": row["users"]} for row in accounts.list_tags(conn)]
     }
 
 
@@ -223,11 +224,11 @@ def admin_set_user_status(
 @router.put("/api/admin/users/{user_id:int}/alias")
 def admin_set_user_alias(
     user_id: int,
-    staff=Depends(require_staff),
+    admin=Depends(require_admin),
     data: dict = Depends(json_body),
     conn=Depends(get_connection),
 ):
-    accounts.set_alias(conn, staff, user_id, data.get("alias"))
+    accounts.set_alias(conn, user_id, data.get("alias"))
     return {"ok": True}
 
 

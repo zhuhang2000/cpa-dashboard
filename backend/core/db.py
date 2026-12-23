@@ -1,4 +1,4 @@
-"""SQLite storage for the portal (users, keys, billing). Python 3.10+ / SQLite 3.22+."""
+"""SQLite storage for the portal (users, tags, keys, billing). Python 3.10+ / SQLite 3.22+."""
 
 import contextlib
 import json
@@ -13,13 +13,27 @@ CREATE TABLE users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user',
     status TEXT NOT NULL DEFAULT 'active',
+    alias TEXT,
     balance_micro INTEGER NOT NULL DEFAULT 0,
     total_recharge_micro INTEGER NOT NULL DEFAULT 0,
     total_spent_micro INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    last_login_at INTEGER,
-    last_login_ip TEXT
+    last_active_at INTEGER,
+    archived_at INTEGER,
+    equipped_badge TEXT,
+    equipped_title TEXT,
+    invite_code TEXT COLLATE NOCASE,
+    invited_by INTEGER REFERENCES users(id)
 );
+CREATE UNIQUE INDEX idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL;
+CREATE INDEX idx_users_invited_by ON users(invited_by) WHERE invited_by IS NOT NULL;
+
+CREATE TABLE user_tags (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tag TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (user_id, tag)
+);
+CREATE INDEX idx_user_tags_tag ON user_tags(tag);
 
 CREATE TABLE sessions (
     token_hash TEXT PRIMARY KEY,
@@ -96,29 +110,14 @@ CREATE TABLE redeem_codes (
     created_at INTEGER NOT NULL,
     expires_at INTEGER,
     used_by INTEGER,
-    used_at INTEGER
+    used_at INTEGER,
+    type TEXT NOT NULL DEFAULT 'recharge' CHECK (type IN ('recharge', 'gift'))
 );
 CREATE INDEX idx_redeem_codes_created ON redeem_codes(created_at);
 
-CREATE TABLE orders (
-    order_no TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    channel TEXT NOT NULL,
-    pay_amount TEXT NOT NULL,
-    credit_micro INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    trade_no TEXT,
-    created_at INTEGER NOT NULL,
-    paid_at INTEGER
-);
-CREATE INDEX idx_orders_user ON orders(user_id, created_at);
-
 CREATE TABLE model_prices (
     model TEXT PRIMARY KEY,
-    input_price REAL NOT NULL DEFAULT 0,
-    output_price REAL NOT NULL DEFAULT 0,
-    cache_read_price REAL,
-    cache_write_price REAL,
+    discount REAL,
     note TEXT,
     updated_at INTEGER NOT NULL
 );
@@ -134,61 +133,18 @@ CREATE TABLE settings (
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
-"""
 
-SCHEMA_V2 = """
-ALTER TABLE redeem_codes ADD COLUMN type TEXT NOT NULL DEFAULT 'recharge'
-    CHECK (type IN ('recharge', 'gift'));
-"""
-
-SCHEMA_V3 = """
 CREATE TABLE notices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     content TEXT NOT NULL,
     created_by INTEGER,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX idx_notices_created ON notices(created_at);
-"""
-
-SCHEMA_V4 = """
-ALTER TABLE users ADD COLUMN archived_at INTEGER;
-"""
-
-# A regular user's tag names its group; a manager's tag names the group it serves.
-SCHEMA_V5 = """
-ALTER TABLE users ADD COLUMN tag TEXT COLLATE NOCASE;
-CREATE INDEX idx_users_tag ON users(tag);
-"""
-
-# The name staff know a user by; the user never sees it.
-SCHEMA_V6 = """
-ALTER TABLE users ADD COLUMN alias TEXT;
-"""
-
-# Each CPA node has its own cursor. Existing progress belongs to node 1.
-SCHEMA_V7 = """
-UPDATE settings SET key = 'cpamp_cursor:node1' WHERE key = 'cpamp_cursor';
-"""
-
-# Last authenticated visit (sliding sessions keep users signed in, so the login time goes
-# stale); seeded from the old login time. last_login_at/last_login_ip are no longer used.
-SCHEMA_V8 = """
-ALTER TABLE users ADD COLUMN last_active_at INTEGER;
-UPDATE users SET last_active_at = last_login_at;
-"""
-
-# Model pricing is now a per-model discount on the official CPAMP price; legacy
-# fixed-price rows without a note are dropped and noted rows keep only their note.
-SCHEMA_V9 = """
-ALTER TABLE model_prices ADD COLUMN discount REAL;
-DELETE FROM model_prices WHERE note IS NULL OR TRIM(note) = '';
-"""
-
-SCHEMA_V10 = """
-ALTER TABLE notices ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
 CREATE INDEX idx_notices_updated ON notices(updated_at);
+
 CREATE TABLE notice_reads (
     notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
     notice_version INTEGER NOT NULL,
@@ -196,10 +152,8 @@ CREATE TABLE notice_reads (
     first_read_at INTEGER NOT NULL,
     PRIMARY KEY (notice_id, notice_version, user_id)
 );
-"""
 
-SCHEMA_V11 = """
-CREATE TABLE christmas_claims (
+CREATE TABLE event_claims (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     event_id TEXT NOT NULL,
     gift_id TEXT NOT NULL,
@@ -207,11 +161,8 @@ CREATE TABLE christmas_claims (
     claimed_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, event_id, gift_id)
 );
-"""
+CREATE INDEX idx_event_claims_gift ON event_claims(event_id, gift_id);
 
-SCHEMA_V12 = """
-ALTER TABLE users ADD COLUMN equipped_badge TEXT;
-ALTER TABLE users ADD COLUMN equipped_title TEXT;
 CREATE TABLE user_honors (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     honor_id TEXT NOT NULL,
@@ -220,35 +171,6 @@ CREATE TABLE user_honors (
     PRIMARY KEY (user_id, honor_id)
 );
 
--- Preserve the badge previously displayed for all seven official check-ins.
-INSERT INTO user_honors (user_id, honor_id, earned_at, source)
-SELECT user_id, 'tree', MAX(claimed_at), event_id
-FROM christmas_claims
-WHERE event_id = 'christmas-2026'
-  AND gift_id IN ('2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22',
-                  '2026-12-23', '2026-12-24', '2026-12-25')
-GROUP BY user_id, event_id
-HAVING COUNT(*) = 7;
-UPDATE users SET equipped_badge = 'tree'
-WHERE id IN (SELECT user_id FROM user_honors WHERE honor_id = 'tree');
-"""
-
-SCHEMA_V13 = """
-ALTER TABLE christmas_claims RENAME TO event_claims;
-CREATE INDEX idx_event_claims_gift ON event_claims(event_id, gift_id);
-"""
-
-SCHEMA_V14 = """
-ALTER TABLE users ADD COLUMN invite_code TEXT COLLATE NOCASE;
-CREATE UNIQUE INDEX idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL;
-ALTER TABLE users ADD COLUMN invited_by INTEGER REFERENCES users(id);
-"""
-
-SCHEMA_V15 = """
-CREATE INDEX idx_users_invited_by ON users(invited_by) WHERE invited_by IS NOT NULL;
-"""
-
-SCHEMA_V16 = """
 CREATE TABLE event_invite_codes (
     code TEXT PRIMARY KEY COLLATE NOCASE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -261,24 +183,7 @@ CREATE TABLE event_invite_codes (
 );
 """
 
-MIGRATIONS = [
-    SCHEMA_V1,
-    SCHEMA_V2,
-    SCHEMA_V3,
-    SCHEMA_V4,
-    SCHEMA_V5,
-    SCHEMA_V6,
-    SCHEMA_V7,
-    SCHEMA_V8,
-    SCHEMA_V9,
-    SCHEMA_V10,
-    SCHEMA_V11,
-    SCHEMA_V12,
-    SCHEMA_V13,
-    SCHEMA_V14,
-    SCHEMA_V15,
-    SCHEMA_V16,
-]
+MIGRATIONS = [SCHEMA_V1]
 
 
 def now_ms():
@@ -298,6 +203,11 @@ def init_db(path):
     try:
         conn.execute("PRAGMA journal_mode = WAL")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise RuntimeError(
+                f"数据库版本 (user_version={version}) 高于当前 schema 版本 ({len(MIGRATIONS)})，"
+                "请先备份数据库并执行 backend/tools/cleanup_legacy_schema.sql 完成一次性结构清理"
+            )
         for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
             try:
                 conn.executescript(
