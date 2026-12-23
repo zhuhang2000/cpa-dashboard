@@ -1,6 +1,6 @@
 # 后端结构与维护规则
 
-后端采用 FastAPI 和 Uvicorn，业务按账户、密钥、账务、定价、用量、设置六个领域组织。找代码时先确定业务，再区分 HTTP 接口与业务操作。管理员和普通用户的同类功能放在同一个业务模块。
+后端采用 FastAPI 和 Uvicorn，业务按 `accounts`、`invites`、`tags`、`api_keys`、`billing`、`pricing`、`usage`、`notices`、`honors`、`events`、`routing`、`settings` 组织。找代码时先确定业务，再区分 HTTP 接口与业务操作。管理员和普通用户的同类功能放在同一个业务模块。
 
 ## 从请求找到业务代码
 
@@ -41,9 +41,9 @@ backend/
 ├── server.py
 ├── pyproject.toml
 ├── runtime/          # app.py、cli.py、sync.py：应用组装与运行编排
-├── core/             # config.py、db.py、security.py、errors.py、constants.py
+├── core/             # config.py、db.py、money.py、security.py、errors.py、constants.py
 ├── api/              # HTTP 适配
-├── services/         # 六个业务域的规则和数据库操作
+├── services/         # 各业务域的规则和数据库操作（含 events/ 活动子包）
 ├── integrations/     # 外部系统适配
 ├── requirements/     # base.txt、dev.txt
 ├── docs/             # architecture.md
@@ -62,7 +62,8 @@ backend/
 | `services/` | 业务规则、数据库查询、写入和事务 | Request、Response、FastAPI、App/Runtime 对象 |
 | `integrations/` | 外部协议、字段适配、外部数据库读取 | 门户权限、余额决策、HTTP 接口响应 |
 | `runtime/sync.py` | 线程生命周期、同步状态、重试和外部操作编排 | SQL、直接修改余额或用量表 |
-| `core/db.py` | SQLite 连接、事务、建表迁移、通用 settings 存取 | 账户、订单、模型等具体业务流程 |
+| `core/db.py` | SQLite 连接、事务、建表、通用 settings 存取 | 账户、订单、模型等具体业务流程 |
+| `core/money.py` | 微单位金额换算与金额参数解析 | 数据库读写、账本与余额业务规则 |
 | `core/config.py` | 读取 `.env`、转换配置值、解析路径 | 管理后台可编辑设置的缓存和更新 |
 | `core/security.py` | 密码哈希、随机令牌、进程内限流 | 数据库会话操作 |
 | `core/errors.py` | 预期业务错误及现有公开错误信息 | 依赖 HTTP 框架的异常类型 |
@@ -75,20 +76,25 @@ backend/
 
 `api/dependencies.py` 集中管理请求数据库连接、当前用户、管理员权限、CSRF、Cookie 和通用参数解析；`api/middleware.py` 负责请求大小、安全响应头及 HEAD；`api/static.py` 负责 Vue 静态文件和页面路由回退。这些是 HTTP 层的组成部分。
 
-## 六个业务模块的边界
+## 业务模块的边界
 
-`api/` 与 `services/` 使用相同的六个文件名，方便从接口直接找到对应操作。
+主要业务模块在 `api/` 与 `services/` 之间保持清晰对应，方便从接口直接找到对应操作。
 
 | 模块 | 负责内容和数据 | 常见修改 |
 | --- | --- | --- |
 | `accounts.py` | 用户资料、密码、角色与封禁、登录会话；`users` 身份字段和 `sessions` | 邮箱修改、注册规则、登录方式、用户封禁 |
+| `invites.py` | 邀请码分配、邀请列表、注册邀请码校验与加赠；`users.invite_code/invited_by` 与 `event_invite_codes` | 邀请返利、活动邀请码规则 |
+| `tags.py` | 用户多标签分组的批量读写与查询；`user_tags` | 标签上限、筛选与批量管理 |
 | `api_keys.py` | 密钥创建、状态、额度、过期、调用计数；`api_keys` | 密钥标签、额度规则、可调用状态 |
-| `billing.py` | 金额转换、余额增减、流水、兑换码；`users` 金额字段、`transactions`、`redeem_codes` | 兑换规则、调账 |
+| `billing.py` | 余额增减、流水、兑换码；`users` 金额字段、`transactions`、`redeem_codes`（纯金额换算见 `core/money.py`） | 兑换规则、调账 |
 | `pricing.py` | 模型价格、价格选择、费用计算、模型目录和隐藏；`model_prices`、`seen_models`、隐藏模型设置 | 定价规则、展示模型、价格覆盖 |
 | `usage.py` | 用量入库与去重、同步游标、明细、用户统计和运营报表；`usage_logs`、游标设置 | 新统计维度、导出字段、用量事件处理 |
-| `settings.py` | 管理后台允许修改的设置及缓存 | 站点名称、公开 API 地址、注册开关 |
+| `notices.py` | 公告发布、版本控制与已读统计；`notices`、`notice_reads` | 公告内容、已读记录 |
+| `honors.py` | 永久勋章发放与徽章/称号佩戴；`user_honors` 与 `users.equipped_*` | 新勋章、佩戴规则 |
+| `events/` | 活动定义（`definitions.py`）、签到日历与领奖（`checkin.py`）、活动模型折扣查询（`discounts.py`）；`event_claims`、`event_invite_codes` | 新活动排期、奖励类型、折扣计算 |
+| `settings.py` | 管理后台允许修改的设置及缓存 | 站点名称、公开 API 地址、购买链接、注册开关 |
 
-表不是拆分文件的单位。例如余额和用户身份同在 `users` 表，但余额写入统一由 `billing` 处理。报表需要跨表读取时由 `usage` 聚合；跨业务写入要调用所属服务的函数。
+`api/routing.py` 只汇总 nginx 节点实时状态与同步状态，直接依赖 `integrations/router.py` 和 `services/api_keys.py`，没有对应的 `services/routing.py`。表不是拆分文件的单位。例如余额和用户身份同在 `users` 表，但余额写入统一由 `billing` 处理。报表需要跨表读取时由 `usage` 聚合；跨业务写入要调用所属服务的函数。
 
 ## 依赖与事务
 
@@ -97,9 +103,11 @@ backend/
 服务之间的当前关系为：
 
 ```text
-api_keys → billing（金额转换）
-usage → accounts、api_keys、billing、pricing
-accounts、billing、pricing、settings → core / integrations（按需）
+accounts → invites → billing、events
+billing → tags
+events.checkin → billing、honors
+usage → accounts、api_keys、billing、pricing、events.discounts
+api_keys、honors、notices、pricing、settings、tags、events.definitions、events.discounts → core
 ```
 
 每个请求通过 `get_connection` 获得一个连接，鉴权和处理函数共享它，请求结束或失败时关闭。后台任务和 CLI 自己打开并关闭连接。同步 SQLite 操作使用普通 `def`，由 FastAPI 在线程池执行；`async def` 中的同步数据库或网络操作需用 `run_in_threadpool`。
@@ -112,14 +120,14 @@ accounts、billing、pricing、settings → core / integrations（按需）
 
 | 需求 | 主要修改位置 | 一起检查 |
 | --- | --- | --- |
-| 用户增加一个资料字段 | `core/db.py` 增加迁移；`services/accounts.py` 读写；`api/accounts.py` 输出 | 注册、资料更新、管理员用户列表、旧数据库升级 |
+| 用户增加一个资料字段 | 更新 `core/db.py` 的 `SCHEMA_V1`（存量库同步准备一次性 SQL 脚本）；`services/accounts.py` 读写；`api/accounts.py` 输出 | 注册、资料更新、管理员用户列表、存量库清理脚本 |
 | 密钥增加新限制 | `services/api_keys.py` 生命周期和统一 `state`；`api/api_keys.py` 参数/输出 | 列表显示与 CPA 同步是否采用同一状态规则 |
 | 增加一个统计图 | `services/usage.py` 查询；`api/usage.py` 返回字段 | 时间边界、空日期、分页或数据范围 |
 | 管理后台增加设置 | `services/settings.py` 的可编辑项、`core/config.py` 和 `core/.env.example` | 旧配置处理、数据库持久化、缓存刷新 |
-| CPAMP 新增一种事件字段 | `integrations/cpamp.py` 读取/兼容；`services/usage.py` 处理；必要时 `core/db.py` 迁移 | 旧版 CPAMP 缺字段时的行为、重复导入 |
+| CPAMP 新增一种事件字段 | `integrations/cpamp.py` 读取/兼容；`services/usage.py` 处理；必要时更新 `core/db.py` 的 `SCHEMA_V1` | 旧版 CPAMP 缺字段时的行为、重复导入 |
 | 增加命令行操作 | `runtime/cli.py` 新子命令并调用对应服务 | 和 HTTP 操作共享核心规则、退出码与输出 |
 
-新增业务如果属于这六类，先加入现有模块。出现独立规则和明确的修改原因后再建新模块；不要因为增加一张表就自动增加一层 `repository`、`manager` 或 `utils`。
+新增业务如果属于既有模块，先加入现有模块。出现独立规则和明确的修改原因后再建新模块；不要因为增加一张表就自动增加一层 `repository`、`manager` 或 `utils`。
 
 ## 代码风格与兼容性
 
@@ -130,6 +138,7 @@ accounts、billing、pricing、settings → core / integrations（按需）
 - 当前迁移保留了原字段转换、错误消息和状态码。现有接口通过 `json_body` 在权限检查后解析。
 - 只有超级管理员能调用的接口（`require_admin`）由管理后台页面负责参数整理和校验，后端按收到的值执行，只保留登录与权限检查、会被他人同时改变的数据状态判断（如兑换码已被使用）和核心写入。命令行没有页面帮忙检查，与接口共用的密码规则放在 `reset_password` 里。普通用户和公开接口仍由后端校验和整理输入。
 - 数据库结构统一定义在 `core.db.SCHEMA_V1` 中。
+- `services/` 中的无业务载荷写操作返回 `None`（不返回 `{"ok": True}`），由 `api/` 层统一包装 HTTP 响应。
 - 不在导入模块时初始化数据库、连接外部系统或启动线程。
 
 `backend` 是唯一 Python 导入根目录，例如 `from services import accounts`、`from core.db import transaction`、`from runtime.app import Runtime, create_app`。使用 `python backend/server.py` 或在 `backend/` 下执行 `python server.py`，不要混用 `portal.*`、`backend.*` 或旧的 `from db import ...` 等路径。ASGI 工具可在 `backend/` 下使用 `.venv/bin/uvicorn runtime.app:create_app --factory`，日常启动使用 `.venv/bin/python server.py`。
