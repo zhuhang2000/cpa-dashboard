@@ -190,13 +190,9 @@ def admin_archive_users(
 def admin_tag_users(
     admin=Depends(require_admin), data: dict = Depends(json_body), conn=Depends(get_connection)
 ):
-    if "tags" in data:
-        tags = data.get("tags")
-    else:
-        single = data.get("tag")
-        tags = [single] if single else []
-    mode = data.get("mode") or "replace"
-    updated = accounts.set_tags(conn, data.get("ids"), tags, mode=mode)
+    updated = accounts.set_tags(
+        conn, data.get("ids"), add=data.get("add"), remove=data.get("remove")
+    )
     return {"updated": updated}
 
 

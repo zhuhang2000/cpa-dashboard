@@ -106,7 +106,11 @@ def test_banning_user_revokes_sessions_and_blocks_authentication(account_db):
 
     accounts.set_status(conn, user["id"], UserStatus.BANNED)
     changed = accounts.get(conn, user["id"])
-    assert (changed["status"], changed["role"], accounts.tags_for_user(conn, user["id"])) == (
+    assert (
+        changed["status"],
+        changed["role"],
+        accounts.tags_for_users(conn, [user["id"]]).get(user["id"], []),
+    ) == (
         UserStatus.BANNED,
         Role.USER,
         ["VIP"],
@@ -192,22 +196,18 @@ def test_tags_assign_normalize_dedupe_and_clear(account_db):
 
     def state():
         row = accounts.get(conn, user["id"])
-        return row["role"], accounts.tags_for_user(conn, user["id"])
+        return row["role"], accounts.tags_for_users(conn, [user["id"]]).get(user["id"], [])
 
-    accounts.set_tags(conn, [user["id"]], ["  Team   A ", "team a", "VIP"])
+    accounts.set_tags(conn, [user["id"]], add=["  Team   A ", "team a", "VIP"])
     assert state() == (Role.USER, ["Team A", "VIP"])
-    # Existing spelling wins regardless of typed case.
-    accounts.set_tags(conn, [user["id"]], ["team a", "vip", "Beta"])
-    assert state() == (Role.USER, ["Beta", "Team A", "VIP"])
-    accounts.set_tags(conn, [user["id"]], ["Team B"])
-    assert state() == (Role.USER, ["Team B"])
-    accounts.set_tags(conn, [user["id"]], [])
+    # Existing spelling wins regardless of typed case, and add wins over remove on overlap.
+    accounts.set_tags(conn, [user["id"]], add=["team a", "Beta"], remove=["VIP", "BETA"])
+    assert state() == (Role.USER, ["Beta", "Team A"])
+    accounts.set_tags(conn, [user["id"]], remove=["team a", "beta"])
     assert state() == (Role.USER, [])
 
     with pytest.raises(ApiError, match="最多 20 个字符"):
-        accounts.set_tags(conn, [user["id"]], ["x" * 21])
-    with pytest.raises(ApiError, match="标签操作类型不正确"):
-        accounts.set_tags(conn, [user["id"]], ["VIP"], mode="unknown")
+        accounts.set_tags(conn, [user["id"]], add=["x" * 21])
 
 
 def test_user_search_filters_and_matches_multiple_tags(account_db):
@@ -215,22 +215,22 @@ def test_user_search_filters_and_matches_multiple_tags(account_db):
     alice = add_user(conn, "alice")
     bob = add_user(conn, "bob")
     carol = add_user(conn, "carol")
-    accounts.set_tags(conn, [alice["id"]], ["VIP", "Team B"])
-    accounts.set_tags(conn, [carol["id"]], ["Team B"])
-    accounts.set_tags(conn, [bob["id"]], ["Other"])
+    accounts.set_tags(conn, [alice["id"]], add=["VIP", "Team B"])
+    accounts.set_tags(conn, [carol["id"]], add=["Team B"])
+    accounts.set_tags(conn, [bob["id"]], add=["Other"])
     accounts.set_archived(conn, [carol["id"]], True)
 
     def listed(q="", archived=False, tag=None):
         return [row["username"] for row in accounts.search(conn, q, 20, 0, archived, tag=tag)[1]]
 
-    assert accounts.tags_for_user(conn, alice["id"]) == ["Team B", "VIP"]
+    assert accounts.tags_for_users(conn, [alice["id"]]).get(alice["id"], []) == ["Team B", "VIP"]
     assert listed("vip") == ["alice"]
     assert listed(tag="team b") == ["alice"]
     assert listed(tag="team b", archived=True) == ["carol"]
     assert listed(tag="Other") == ["bob"]
 
 
-def test_batch_tags_add_remove_replace_and_skip_admin(account_db):
+def test_batch_tags_add_remove_and_skip_admin(account_db):
     conn = account_db
     admin = add_user(conn, "root", role=Role.ADMIN)
     alice = add_user(conn, "alice")
@@ -238,30 +238,41 @@ def test_batch_tags_add_remove_replace_and_skip_admin(account_db):
     ids = [alice["id"], bob["id"]]
 
     # The system administrator is passed over like an unknown id and keeps no tags.
-    assert accounts.set_tags(conn, ids + [admin["id"], 9999], ["VIP"]) == 2
+    assert accounts.set_tags(conn, ids + [admin["id"], 9999], add=["VIP"]) == 2
     untouched = accounts.get(conn, admin["id"])
-    assert (untouched["role"], accounts.tags_for_user(conn, admin["id"])) == (Role.ADMIN, [])
+    assert (
+        untouched["role"],
+        accounts.tags_for_users(conn, [admin["id"]]).get(admin["id"], []),
+    ) == (Role.ADMIN, [])
 
     assert [dict(row) for row in accounts.list_tags(conn)] == [{"tag": "VIP", "users": 2}]
-    assert accounts.set_tags(conn, [alice["id"]], ["vip", "Team A"], mode="add") == 1
-    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A", "VIP"]
+    assert accounts.set_tags(conn, [alice["id"]], add=["vip", "Team A"]) == 1
+    assert accounts.tags_for_users(conn, [alice["id"]]).get(alice["id"], []) == ["Team A", "VIP"]
     assert [dict(row) for row in accounts.list_tags(conn)] == [
         {"tag": "Team A", "users": 1},
         {"tag": "VIP", "users": 2},
     ]
 
-    # Add mode enforces MAX_USER_TAGS and rolls back atomically on overflow.
-    many = [f"T{i}" for i in range(accounts.MAX_USER_TAGS - 1)]
-    with pytest.raises(ApiError, match=f"最多设置 {accounts.MAX_USER_TAGS} 个标签"):
-        accounts.set_tags(conn, [alice["id"]], many, mode="add")
-    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A", "VIP"]
+    # At MAX_USER_TAGS, swapping one out and one in succeeds atomically.
+    fill = [f"T{i}" for i in range(accounts.MAX_USER_TAGS - 2)]
+    assert accounts.set_tags(conn, [alice["id"]], add=fill) == 1
+    assert accounts.set_tags(conn, [alice["id"]], add=["NewOne"], remove=["VIP"]) == 1
+    alice_tags = accounts.tags_for_users(conn, [alice["id"]]).get(alice["id"], [])
+    assert len(alice_tags) == accounts.MAX_USER_TAGS
+    assert "NewOne" in alice_tags and "VIP" not in alice_tags
 
-    # Remove mode keeps remaining tags.
-    assert accounts.set_tags(conn, [alice["id"]], ["VIP"], mode="remove") == 1
-    assert accounts.tags_for_user(conn, alice["id"]) == ["Team A"]
-    assert accounts.set_tags(conn, [bob["id"]], [], mode="replace") == 1
-    assert accounts.tags_for_user(conn, bob["id"]) == []
-    assert accounts.set_tags(conn, [], ["VIP"]) == 0
+    # Overflow rolls back both removals and additions atomically.
+    with pytest.raises(ApiError, match=f"最多设置 {accounts.MAX_USER_TAGS} 个标签"):
+        accounts.set_tags(conn, [alice["id"]], add=["Overflow1", "Overflow2"], remove=["Team A"])
+    after_fail = accounts.tags_for_users(conn, [alice["id"]]).get(alice["id"], [])
+    assert "Team A" in after_fail and "Overflow1" not in after_fail
+
+    # Removing a tag from multiple users leaves each user's other tags untouched.
+    assert accounts.set_tags(conn, [bob["id"]], add=["Keep"]) == 1
+    assert accounts.set_tags(conn, ids, remove=["VIP"]) == 2
+    assert accounts.tags_for_users(conn, [bob["id"]]).get(bob["id"], []) == ["Keep"]
+    assert accounts.set_tags(conn, [], add=["VIP"]) == 0
+    assert accounts.set_tags(conn, ids) == 0
 
 
 def test_aliases_name_accounts_and_find_them(account_db):
@@ -338,7 +349,7 @@ def test_cli_admin_creation_promotion_and_password_reset(account_db):
     assert created is False
     assert promoted["role"] == Role.ADMIN
     assert promoted["status"] == UserStatus.ACTIVE
-    assert accounts.tags_for_user(conn, user["id"]) == []
+    assert accounts.tags_for_users(conn, [user["id"]]).get(user["id"], []) == []
     assert promoted["password_hash"] == user["password_hash"]
 
     with pytest.raises(ApiError):

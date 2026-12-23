@@ -222,7 +222,7 @@ def run_portal_scenario(admin, user, bootstrap_admin, append_usage):
     me, _ = call(user, "GET", "/api/user/me")
     assert "archived_at" not in me["user"]
     tagged, _ = call(
-        admin, "POST", "/api/admin/users/tag", json={"ids": [user_id], "tags": ["VIP", "Beta"]}
+        admin, "POST", "/api/admin/users/tag", json={"ids": [user_id], "add": ["VIP", "Beta"]}
     )
     assert tagged == {"updated": 1}
     tags, _ = call(admin, "GET", "/api/admin/tags")

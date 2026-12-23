@@ -374,11 +374,6 @@ def tags_for_users(conn, user_ids):
     return result
 
 
-def tags_for_user(conn, user_id):
-    """Return sorted tags assigned to a single user."""
-    return tags_for_users(conn, [user_id]).get(user_id, [])
-
-
 def set_archived(conn, user_ids, archived):
     """Move accounts in or out of the inactive list; sign-in and keys are unaffected."""
     return conn.execute(
@@ -408,29 +403,12 @@ def _normalize_tags(tags):
     return cleaned
 
 
-def _canonical_tags(conn, tags):
-    if not tags:
-        return []
-    placeholders = ", ".join("?" * len(tags))
-    existing = {
-        row["tag"].lower(): row["tag"]
-        for row in conn.execute(
-            f"SELECT DISTINCT tag FROM user_tags WHERE tag IN ({placeholders})",
-            tags,
-        )
-    }
-    return [existing.get(tag.lower(), tag) for tag in tags]
+def set_tags(conn, user_ids, add=None, remove=None):
+    """Add and/or remove multiple tags on regular users inside one transaction.
 
-
-def set_tags(conn, user_ids, tags, mode="replace"):
-    """Assign, append or remove multiple tags on non-admin users.
-
-    - replace: overwrite each target user's tags with the given list (empty clears all tags).
-    - add: append tags without exceeding MAX_USER_TAGS per user.
-    - remove: remove specified tags and keep any other tags.
+    Removals apply before additions so a user at MAX_USER_TAGS can swap tags atomically.
+    If the same tag (case-insensitive) appears in both add and remove, add wins.
     """
-    if mode not in ("replace", "add", "remove"):
-        raise ApiError(400, "标签操作类型不正确")
     if not isinstance(user_ids, (list, tuple)) or any(
         not isinstance(uid, int) or isinstance(uid, bool) for uid in user_ids
     ):
@@ -438,40 +416,38 @@ def set_tags(conn, user_ids, tags, mode="replace"):
     unique_ids = list(dict.fromkeys(user_ids))
     if not unique_ids:
         return 0
-    normalized = _normalize_tags(tags)
-    if mode == "replace":
-        if len(normalized) > MAX_USER_TAGS:
-            raise ApiError(400, f"单个用户最多设置 {MAX_USER_TAGS} 个标签")
-    elif not normalized:
-        raise ApiError(400, "请至少选择一个标签")
+    add_tags = _normalize_tags(add)
+    remove_tags = _normalize_tags(remove)
+    if add_tags and remove_tags:
+        add_lower = {tag.lower() for tag in add_tags}
+        remove_tags = [tag for tag in remove_tags if tag.lower() not in add_lower]
+    if not add_tags and not remove_tags:
+        return 0
 
     with transaction(conn):
         id_placeholders = ", ".join("?" * len(unique_ids))
         target_ids = [
             row["id"]
             for row in conn.execute(
-                f"SELECT id FROM users WHERE role != ? AND id IN ({id_placeholders})",
-                [Role.ADMIN] + unique_ids,
+                f"SELECT id FROM users WHERE role = ? AND id IN ({id_placeholders})",
+                [Role.USER] + unique_ids,
             )
         ]
         if not target_ids:
             return 0
         target_placeholders = ", ".join("?" * len(target_ids))
-        canonical = _canonical_tags(conn, normalized)
 
-        if mode == "replace":
+        if remove_tags:
+            remove_placeholders = ", ".join("?" * len(remove_tags))
             conn.execute(
-                f"DELETE FROM user_tags WHERE user_id IN ({target_placeholders})", target_ids
+                f"DELETE FROM user_tags WHERE user_id IN ({target_placeholders}) "
+                f"AND tag IN ({remove_placeholders})",
+                target_ids + remove_tags,
             )
-            if canonical:
-                conn.executemany(
-                    "INSERT OR IGNORE INTO user_tags (user_id, tag) VALUES (?, ?)",
-                    [(uid, tag) for uid in target_ids for tag in canonical],
-                )
-        elif mode == "add":
+        if add_tags:
             conn.executemany(
                 "INSERT OR IGNORE INTO user_tags (user_id, tag) VALUES (?, ?)",
-                [(uid, tag) for uid in target_ids for tag in canonical],
+                [(uid, tag) for uid in target_ids for tag in add_tags],
             )
             too_many = conn.execute(
                 f"SELECT 1 FROM user_tags WHERE user_id IN ({target_placeholders}) "
@@ -480,13 +456,6 @@ def set_tags(conn, user_ids, tags, mode="replace"):
             ).fetchone()
             if too_many is not None:
                 raise ApiError(400, f"单个用户最多设置 {MAX_USER_TAGS} 个标签")
-        else:
-            tag_placeholders = ", ".join("?" * len(canonical))
-            conn.execute(
-                f"DELETE FROM user_tags WHERE user_id IN ({target_placeholders}) "
-                f"AND tag IN ({tag_placeholders})",
-                target_ids + canonical,
-            )
     return len(target_ids)
 
 

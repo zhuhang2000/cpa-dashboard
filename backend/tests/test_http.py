@@ -216,7 +216,7 @@ def test_regular_user_cannot_access_admin_endpoints_or_see_tags(client, runtime)
     for method, path, body in (
         ("GET", "/api/admin/users", None),
         ("GET", "/api/admin/tags", None),
-        ("POST", "/api/admin/users/tag", {"ids": [user_id], "tags": ["Other"]}),
+        ("POST", "/api/admin/users/tag", {"ids": [user_id], "add": ["Other"]}),
         ("PUT", f"/api/admin/users/{user_id}/alias", {"alias": "x"}),
         ("POST", f"/api/admin/users/{user_id}/balance", {"amount": 5, "type": "recharge"}),
         ("GET", f"/api/admin/users/{user_id}/billing/transactions", None),
