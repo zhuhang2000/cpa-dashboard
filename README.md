@@ -1,6 +1,6 @@
 # API Portal — CLIProxyAPI 用户运营控制台
 
-API Portal 是为 **CLIProxyAPI (CPA)** 与 **CPA Manager Plus (CPAMP)** 打造的多用户商业化运营端，支持用户注册登录、自助管理 API 密钥、用量明细对账、兑换码充值，以及管理员运营管控（可按用户标签任命管理员代为充值）、模型定价和收支统计。
+API Portal 是为 **CLIProxyAPI (CPA)** 与 **CPA Manager Plus (CPAMP)** 打造的多用户商业化运营端，支持用户注册登录、自助管理 API 密钥、用量明细对账、兑换码充值，以及管理员运营管控（支持用户多标签分组筛选）、模型定价和收支统计。
 
 - **前端**：Vue 3 + Vite，纯静态资源（打包约 130 KB），由本地构建打包上传，服务器免 Node.js。
 - **后端**：Python 3.12+ (FastAPI + Uvicorn)，内置单页静态服务与定时对账调度。
@@ -34,7 +34,7 @@ api-portal/
 ├── backend/                   # 后端服务（Python 3.12+ / FastAPI）
 │   ├── server.py              # 服务与命令行主入口
 │   ├── runtime/               # 运行时编排：应用组装、CLI 命令、用量同步调度
-│   ├── core/                  # 核心基础：.env 配置加载、SQLite 迁移、常量与安全工具
+│   ├── core/                  # 核心基础：.env 配置加载、SQLite 数据库、常量与安全工具
 │   ├── api/                   # HTTP 接口层：认证、API 密钥、充值计费、用量明细等
 │   ├── services/              # 业务逻辑层：用户管理、额度扣费、密钥生命周期等
 │   ├── integrations/          # 外部集成：CPA 管理接口、CPAMP 数据库
@@ -134,7 +134,7 @@ certbot --nginx -d 你的域名
 所有命令在 `backend/` 目录下由虚拟环境执行：
 
 ```bash
-# 创建超级管理员 / 提权已有用户（标签管理员在后台「用户管理」勾选用户后，点「设置标签」并选择身份为管理员来任命）
+# 创建超级管理员 / 提权已有用户
 .venv/bin/python server.py create-admin <用户名>
 
 # 重置用户密码并强制下线
