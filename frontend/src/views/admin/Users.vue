@@ -190,7 +190,7 @@
     />
     <UserBalanceModal v-if="adjusting" :user="adjusting" @close="adjusting = null" @saved="users.load()" />
     <UserPasswordModal v-if="resetting" :user="resetting" @close="resetting = null" />
-    <UserTagModal v-if="tagging" :users="tagging" @close="tagging = null" @saved="afterTagging" />
+    <UserTagModal v-if="tagging" :users="tagging" :tags="tags" @close="tagging = null" @saved="afterTagging" />
   </div>
 </template>
 

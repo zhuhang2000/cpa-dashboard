@@ -1,42 +1,47 @@
 <template>
-  <Modal open :title="isSingle ? '设置标签' : '批量设置标签'" :persistent="saving" @close="close">
+  <Modal open title="设置标签" :persistent="saving" @close="close">
     <form id="tag-form" @submit.prevent="saveTags">
       <p class="muted" style="margin-bottom: 14px">
         <template v-if="isSingle">
-          为用户 <b style="color: var(--text)">{{ users[0].username }}</b> 设置标签，支持添加多个标签。
+          为用户 <b style="color: var(--text)">{{ users[0].username }}</b> 设置标签，支持添加或移除多个标签。
         </template>
         <template v-else>
-          为已选的 <b style="color: var(--text)">{{ users.length }}</b> 位用户设置标签，支持添加或移除多个标签。
+          为已选的 <b style="color: var(--text)">{{ users.length }}</b> 位用户设置标签，支持添加或点击 × 移除标签。
         </template>
       </p>
 
-      <div v-if="!isSingle" class="field">
-        <span class="field-label">操作方式</span>
-        <div class="tabs" role="tablist" aria-label="标签操作方式">
-          <button type="button" class="tab" :class="{ active: mode === 'add' }" @click="setMode('add')">
-            追加标签
-          </button>
-          <button type="button" class="tab" :class="{ active: mode === 'replace' }" @click="setMode('replace')">
-            替换标签
-          </button>
-          <button type="button" class="tab" :class="{ active: mode === 'remove' }" @click="setMode('remove')">
-            移除标签
-          </button>
-        </div>
-        <div class="field-hint">{{ modeHint }}</div>
-      </div>
-
       <div class="field">
         <label for="tag-name">标签</label>
-        <div v-if="selectedTags.length" class="tag-chips" aria-label="已选标签">
-          <span v-for="t in selectedTags" :key="t" class="tag-chip">
+        <div v-if="fullTags.length || partialTags.length" class="tag-chips" aria-label="当前标签">
+          <span v-for="t in fullTags" :key="`full-${t}`" class="tag-chip">
             <Icon name="tag" :size="12" />
             <span>{{ t }}</span>
             <button
               type="button"
               class="chip-remove"
               :aria-label="`移除标签 ${t}`"
-              @click="removeTag(t)"
+              @click="removeChip(t)"
+            >
+              <Icon name="x" :size="12" />
+            </button>
+          </span>
+          <span v-for="item in partialTags" :key="`partial-${item.tag}`" class="tag-chip partial">
+            <button
+              type="button"
+              class="chip-promote"
+              :title="`当前 ${item.count}/${users.length} 位用户拥有，点击为全部所选用户添加`"
+              :aria-label="`为全部所选用户添加标签 ${item.tag}（当前 ${item.count}/${users.length}）`"
+              @click="addTag(item.tag)"
+            >
+              <Icon name="tag" :size="12" />
+              <span>{{ item.tag }}</span>
+              <span class="chip-count num">{{ item.count }}/{{ users.length }}</span>
+            </button>
+            <button
+              type="button"
+              class="chip-remove"
+              :aria-label="`从全部所选用户移除标签 ${item.tag}`"
+              @click="removeChip(item.tag)"
             >
               <Icon name="x" :size="12" />
             </button>
@@ -48,21 +53,15 @@
             v-model="tagName"
             :options="options"
             maxlength="20"
-            :aria-invalid="draftError ? 'true' : undefined"
-            :aria-describedby="draftError ? 'tag-error' : 'tag-help'"
             placeholder="选择已有标签或输入新标签，回车添加"
-            @select="onSelectTag"
+            @select="addTag"
             @enter="onDraftEnter"
-            @input="draftError = ''"
           />
-          <button type="button" class="btn btn-sm tag-add-btn" :disabled="!tagName.trim()" @click="addDraft">
+          <button type="button" class="btn btn-sm tag-add-btn" :disabled="!tagName.trim()" @click="addTag(tagName)">
             添加
           </button>
         </div>
-        <div v-if="draftError" id="tag-error" class="field-error" role="alert">{{ draftError }}</div>
-        <div v-else id="tag-help" class="field-hint">
-          单个标签最多 {{ MAX_TAG_LEN }} 字，每个用户最多 {{ MAX_USER_TAGS }} 个标签。
-        </div>
+        <div class="field-hint">单个标签最多 20 字，每个用户最多 20 个标签。</div>
         <div v-if="quickTags.length" class="tag-suggestions" aria-label="已有标签快捷选择">
           <button
             v-for="t in quickTags"
@@ -80,145 +79,144 @@
     <template #footer>
       <button type="button" class="btn" :disabled="saving" @click="close">取消</button>
       <button type="submit" class="btn btn-primary" form="tag-form" :disabled="submitDisabled">
-        {{ submitLabel }}
+        确认保存
       </button>
     </template>
   </Modal>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import Icon from '@/components/base/Icon.vue'
 import Modal from '@/components/base/Modal.vue'
 import SuggestInput from '@/components/base/SuggestInput.vue'
 import { accountsApi } from '@/api/accounts'
 import { toast } from '@/toast'
 
-const MAX_TAG_LEN = 20
-const MAX_USER_TAGS = 20
-
-// Single-user edits replace the full tag list; batch edits default to appending.
-const props = defineProps({ users: { type: Array, required: true } })
+// Shared single/batch tag editor: fullTags are held by every selected user; partialTags (batch only)
+// can be promoted to all selected users by clicking the label, or removed from all via ×.
+const props = defineProps({
+  users: { type: Array, required: true },
+  tags: { type: Array, default: () => [] },
+})
 const emit = defineEmits(['close', 'saved'])
 
-const isSingle = computed(() => props.users.length === 1)
-const mode = ref(isSingle.value ? 'replace' : 'add')
-const selectedTags = ref(isSingle.value ? [...(props.users[0].tags || [])] : [])
+const isSingle = props.users.length === 1
+const initial = []
+const initialByKey = new Map()
+for (const user of props.users) {
+  for (const tag of user.tags || []) {
+    const key = tag.toLowerCase()
+    const entry = initialByKey.get(key)
+    if (entry) entry.count += 1
+    else {
+      const next = { key, tag, count: 1 }
+      initialByKey.set(key, next)
+      initial.push(next)
+    }
+  }
+}
+
+// Diff against the initial state: tags to add to all selected users, and tags to remove from all.
+const added = ref([])
+const removed = ref([])
 const tagName = ref('')
-const draftError = ref('')
-const tags = ref([])
 const saving = ref(false)
 
 function normalizeTag(raw) {
   const cleaned = raw.replace(/\s+/g, ' ').trim()
   if (!cleaned) return ''
-  return tags.value.find((t) => t.tag.toLowerCase() === cleaned.toLowerCase())?.tag || cleaned
+  const lower = cleaned.toLowerCase()
+  return (
+    props.tags.find((t) => t.tag.toLowerCase() === lower)?.tag ||
+    initialByKey.get(lower)?.tag ||
+    cleaned
+  )
 }
 
-const selectedLower = computed(() => new Set(selectedTags.value.map((t) => t.toLowerCase())))
+const addedKeys = computed(() => new Set(added.value.map((t) => t.toLowerCase())))
+const removedKeys = computed(() => new Set(removed.value.map((t) => t.toLowerCase())))
+
+const fullTags = computed(() => [
+  ...initial
+    .filter((item) => item.count === props.users.length && !removedKeys.value.has(item.key))
+    .map((item) => item.tag),
+  ...added.value,
+])
+const partialTags = computed(() =>
+  initial.filter(
+    (item) =>
+      item.count < props.users.length &&
+      !addedKeys.value.has(item.key) &&
+      !removedKeys.value.has(item.key),
+  ),
+)
+
+const fullKeys = computed(() => new Set(fullTags.value.map((t) => t.toLowerCase())))
+const partialKeys = computed(() => new Set(partialTags.value.map((item) => item.key)))
 
 const options = computed(() =>
-  tags.value
-    .filter((t) => !selectedLower.value.has(t.tag.toLowerCase()))
+  props.tags
+    .filter((t) => !fullKeys.value.has(t.tag.toLowerCase()))
     .map((t) => ({ value: t.tag, hint: `${t.users} 位用户` })),
 )
 
-const quickTags = computed(() => tags.value.filter((t) => !selectedLower.value.has(t.tag.toLowerCase())))
+const quickTags = computed(() =>
+  props.tags.filter((t) => {
+    const key = t.tag.toLowerCase()
+    return !fullKeys.value.has(key) && !partialKeys.value.has(key)
+  }),
+)
 
-const effectiveTags = computed(() => {
+const hasDraft = computed(() => {
   const draft = normalizeTag(tagName.value)
-  if (!draft || selectedLower.value.has(draft.toLowerCase())) return selectedTags.value
-  return [...selectedTags.value, draft]
+  return Boolean(draft && !fullKeys.value.has(draft.toLowerCase()))
 })
-
-const submitDisabled = computed(() => {
-  if (saving.value) return true
-  if ((mode.value === 'add' || mode.value === 'remove') && effectiveTags.value.length === 0) return true
-  return false
-})
-
-const submitLabel = computed(() => {
-  if (mode.value === 'replace' && effectiveTags.value.length === 0) return '清除全部标签'
-  if (mode.value === 'add') return '确认追加'
-  if (mode.value === 'remove') return '确认移除'
-  return '确认设置'
-})
-
-const modeHint = computed(() => {
-  if (mode.value === 'add') return '在保留用户原有标签的基础上，追加上方选中的标签。'
-  if (mode.value === 'remove') return '仅移除上方选中的标签，保留用户的其他标签。'
-  return effectiveTags.value.length
-    ? '用上方列出的标签替换所选用户原有的全部标签。'
-    : '未添加任何标签将清除所选用户的全部标签。'
-})
-
-function setMode(next) {
-  mode.value = next
-  draftError.value = ''
-}
+const submitDisabled = computed(
+  () => saving.value || (!added.value.length && !removed.value.length && !hasDraft.value),
+)
 
 function addTag(raw) {
-  draftError.value = ''
   const tag = normalizeTag(raw)
-  if (!tag) return false
-  if (tag.length > MAX_TAG_LEN) {
-    draftError.value = `单个标签最多 ${MAX_TAG_LEN} 个字符`
-    return false
+  if (!tag) return
+  const key = tag.toLowerCase()
+  if (!fullKeys.value.has(key)) {
+    if (initialByKey.get(key)?.count !== props.users.length) {
+      added.value = [...added.value, tag]
+    }
+    removed.value = removed.value.filter((t) => t.toLowerCase() !== key)
   }
-  if (selectedLower.value.has(tag.toLowerCase())) {
-    tagName.value = ''
-    return true
-  }
-  if (selectedTags.value.length >= MAX_USER_TAGS) {
-    draftError.value = `单个用户最多设置 ${MAX_USER_TAGS} 个标签`
-    return false
-  }
-  selectedTags.value.push(tag)
   tagName.value = ''
-  return true
-}
-
-function addDraft() {
-  if (!tagName.value.trim()) return true
-  return addTag(tagName.value)
-}
-
-function onSelectTag(value) {
-  addTag(value)
 }
 
 function onDraftEnter(e) {
   e.preventDefault()
-  if (tagName.value.trim()) addDraft()
+  if (tagName.value.trim()) addTag(tagName.value)
 }
 
-function removeTag(tag) {
-  selectedTags.value = selectedTags.value.filter((t) => t !== tag)
-  draftError.value = ''
+function removeChip(tag) {
+  const key = tag.toLowerCase()
+  added.value = added.value.filter((t) => t.toLowerCase() !== key)
+  if (initialByKey.has(key) && !removedKeys.value.has(key)) {
+    removed.value = [...removed.value, tag]
+  }
 }
 
 async function saveTags() {
   if (saving.value) return
-  if (tagName.value.trim() && !addDraft()) return
-  if ((mode.value === 'add' || mode.value === 'remove') && !selectedTags.value.length) {
-    draftError.value = '请至少添加一个标签'
+  if (tagName.value.trim()) addTag(tagName.value)
+  if (!added.value.length && !removed.value.length) {
+    emit('close')
     return
   }
   saving.value = true
   try {
-    const body = {
+    const { updated } = await accountsApi.adminTagUsers({
       ids: props.users.map((u) => u.id),
-      tags: selectedTags.value,
-      mode: mode.value,
-    }
-    const { updated } = await accountsApi.adminTagUsers(body)
-    if (mode.value === 'add') {
-      toast.success(`已为 ${updated} 位用户追加 ${selectedTags.value.length} 个标签`)
-    } else if (mode.value === 'remove') {
-      toast.success(`已从 ${updated} 位用户移除所选标签`)
-    } else {
-      toast.success(selectedTags.value.length ? `已为 ${updated} 位用户设置标签` : `已清除 ${updated} 位用户的全部标签`)
-    }
+      add: added.value,
+      remove: removed.value,
+    })
+    toast.success(`已更新 ${updated} 位用户的标签`)
     emit('saved')
     emit('close')
   } catch (e) {
@@ -232,15 +230,6 @@ async function saveTags() {
 function close() {
   if (!saving.value) emit('close')
 }
-
-// A failed load only loses the suggestions.
-onMounted(async () => {
-  try {
-    tags.value = (await accountsApi.adminListTags()).items
-  } catch {
-    tags.value = []
-  }
-})
 </script>
 
 <style scoped>
@@ -262,6 +251,32 @@ onMounted(async () => {
   font-size: 12px;
   font-weight: 500;
 }
+.tag-chip.partial {
+  padding-left: 2px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.chip-promote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chip-promote:hover {
+  color: var(--accent-text);
+}
+.chip-count {
+  font-size: 11px;
+  color: var(--muted);
+}
 .chip-remove {
   display: inline-grid;
   place-items: center;
@@ -278,6 +293,7 @@ onMounted(async () => {
   background: var(--surface);
   color: var(--danger);
 }
+.chip-promote:focus-visible,
 .chip-remove:focus-visible,
 .tag-suggestion:focus-visible {
   outline: 2px solid var(--accent);
@@ -296,10 +312,6 @@ onMounted(async () => {
   flex: none;
   height: 38px;
   padding: 0 14px;
-}
-.field-error {
-  font-size: 12px;
-  color: var(--danger);
 }
 .tag-suggestions {
   display: flex;
